@@ -22,7 +22,14 @@ if(!session || session.user.email?.toLowerCase()!=="dtkduttacontest@gmail.com") 
 else {
  const {data:profile,error}=await client.from("profiles").select("role").eq("id",session.user.id).maybeSingle();
  if(error || profile?.role!=="admin") msg("The contest administrator account is required.");
- else el("ready").hidden=false;
+ else {
+  try {
+   const probe=await fetch(PORTAL_CONFIG.functionsUrl+"/temporary-drive-reconnect",{method:"POST",headers:{"Content-Type":"application/json","apikey":PORTAL_CONFIG.supabaseAnonKey,"Authorization":"Bearer "+session.access_token},body:JSON.stringify({code:"test"})});
+   const result=await probe.json();
+   if(probe.status===400 && result.error==="Invalid authorization code.") el("ready").hidden=false;
+   else msg("The secure reconnection service is not ready. Please contact the contest administrator.");
+  } catch {msg("The reconnection service could not be reached.");}
+ }
 }
 el("google").addEventListener("click",()=>{
  const state=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
