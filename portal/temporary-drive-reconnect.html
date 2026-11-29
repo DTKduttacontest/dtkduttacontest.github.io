@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Reconnect contest Drive</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1.25rem;color:#172336} button,a,input{font:inherit}button{padding:.65rem 1rem;margin:.5rem 0;cursor:pointer}input{width:100%;box-sizing:border-box;padding:.6rem}section{margin:1.5rem 0} .message{white-space:pre-wrap}</style></head>
+<body><h1>Reconnect contest Google Drive</h1>
+<p>This temporary page is only for the contest administrator. Do not share authorization codes or credentials in chat.</p>
+<section id="loading">Checking administrator sign-in…</section>
+<section id="login" hidden><p>Sign in to the portal with the contest administrator account first, then return to this page.</p><a href="./">Open portal sign-in</a></section>
+<section id="ready" hidden><p>1. Open Google and approve access for <strong>dtkduttacontest@gmail.com</strong>.</p><button type="button" id="google">Open Google approval</button>
+<p>2. After approval, the browser may show a page that cannot be reached. Copy the full address from that page, return here, and paste it below. Do not send it in chat.</p>
+<label for="callback">Address after Google approval</label><input id="callback" type="password" autocomplete="off"><button type="button" id="exchange">Continue</button></section>
+<p id="message" class="message" role="status"></p>
+<section id="result" hidden><p>3. Copy this private credential and enter it as <strong>GOOGLE_REFRESH_TOKEN</strong> in the Supabase Edge Function Secrets page. Do not share it in chat.</p><input type="password" id="credential" readonly><button type="button" id="copy">Copy credential</button>
+<p><a href="https://supabase.com/dashboard/project/nkxfrjmutoqlcqxubctr/functions/secrets" target="_blank" rel="noopener noreferrer">Open Supabase secrets</a></p></section>
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { PORTAL_CONFIG } from "./portal-config.js";
+const client=createClient(PORTAL_CONFIG.supabaseUrl, PORTAL_CONFIG.supabaseAnonKey);
+const el=id=>document.getElementById(id), msg=t=>{el("message").textContent=t};
+const {data:{session}}=await client.auth.getSession();
+el("loading").hidden=true;
+if(!session || session.user.email?.toLowerCase()!=="dtkduttacontest@gmail.com") {el("login").hidden=false}
+else {
+ const {data:profile,error}=await client.from("profiles").select("role").eq("id",session.user.id).maybeSingle();
+ if(error || profile?.role!=="admin") msg("The contest administrator account is required.");
+ else el("ready").hidden=false;
+}
+el("google").addEventListener("click",()=>{
+ const state=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
+ sessionStorage.setItem("dtk_reconnect_state",state);
+ const params=new URLSearchParams({client_id:"200285121100-jjne7o1p0pp5i2hck31gbu0lotk9p5s4.apps.googleusercontent.com",redirect_uri:"http://127.0.0.1:53682/oauth2callback",response_type:"code",scope:"https://www.googleapis.com/auth/drive.file",access_type:"offline",prompt:"consent",state,login_hint:"dtkduttacontest@gmail.com"});
+ window.open("https://accounts.google.com/o/oauth2/v2/auth?"+params.toString(),"_blank","noopener,noreferrer");
+});
+el("exchange").addEventListener("click",async()=>{
+ const input=el("callback"); let url;
+ try{url=new URL(input.value.trim())}catch{msg("Paste the complete address from the page that opened after Google approval.");return}
+ const expected=sessionStorage.getItem("dtk_reconnect_state");
+ if(url.origin!=="http://127.0.0.1:53682"||url.pathname!=="/oauth2callback"||!expected||url.searchParams.get("state")!==expected||!url.searchParams.get("code")){msg("That address does not match this approval attempt. Start again.");return}
+ const code=url.searchParams.get("code");input.value=""; sessionStorage.removeItem("dtk_reconnect_state");el("exchange").disabled=true;msg("Checking the Google account…");
+ try {
+  const {data:{session:current}}=await client.auth.getSession();
+  if(!current)throw new Error("Your administrator session expired. Sign in and start again.");
+  const response=await fetch(PORTAL_CONFIG.functionsUrl+"/temporary-drive-reconnect",{method:"POST",headers:{"Content-Type":"application/json","apikey":PORTAL_CONFIG.supabaseAnonKey,"Authorization":"Bearer "+current.access_token},body:JSON.stringify({code})});
+  const result=await response.json();
+  if(!response.ok||!result.refresh_token)throw new Error(result.error||"The connection could not be completed.");
+  el("credential").value=result.refresh_token;el("result").hidden=false;msg("Google account verified. Complete step 3.");
+ }catch(error){msg(error.message||"Connection failed. Start again.");el("exchange").disabled=false}
+});
+el("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(el("credential").value);el("copy").textContent="Copied"}catch{el("credential").type="text";el("credential").select();msg("Copy the selected credential, then complete step 3.")}});
+</script></body></html>
