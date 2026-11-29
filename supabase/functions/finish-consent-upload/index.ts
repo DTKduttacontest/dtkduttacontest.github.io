@@ -6,7 +6,7 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return error("Method not allowed.", 405);
   try {
     const { profile, admin } = await requirePortalUser(request);
-    if (profile.role !== "student" || !["pending", "changes_requested"].includes(profile.consent_status)) return error("Student approval is not pending.", 403);
+    if (profile.role !== "student" || profile.class_level !== 8 || !["pending", "changes_requested"].includes(profile.consent_status)) return error("Student approval is not pending.", 403);
     const body = await requestJson(request) as Record<string, unknown>;
     const id = String(body.request_id || "");
     const { data: row, error: lookupError } = await admin.from("student_consent_requests").select("*").eq("id", id).eq("student_id", profile.id).eq("status", "uploading").maybeSingle();

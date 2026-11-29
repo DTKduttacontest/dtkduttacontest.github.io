@@ -1,5 +1,6 @@
--- Existing student accounts remain active; newly created accounts await a mentor.
+-- Existing student accounts remain active; new Class 8 accounts await a mentor.
 -- This migration does not revoke access for students already using the portal.
+-- Class 9 keeps its existing access; no Class 9 consent is implied or recorded.
 alter table public.profiles add column if not exists consent_status text;
 update public.profiles set consent_status = 'legacy' where consent_status is null;
 alter table public.profiles alter column consent_status set default 'pending';
@@ -37,7 +38,7 @@ as $$
   select exists (
     select 1 from public.student_consent_requests r
     join public.profiles p on p.id = r.student_id
-    where r.student_id = auth.uid() and p.role = 'student'
+    where r.student_id = auth.uid() and p.role = 'student' and p.class_level = 8
       and p.consent_status in ('pending', 'changes_requested') and r.status = 'uploading'
       and r.storage_path = candidate_path and r.created_at > now() - interval '2 hours'
   )
@@ -52,7 +53,7 @@ with check (bucket_id = 'parent-consents' and owner_id = (select auth.uid())::te
 create or replace function private.is_approved_student()
 returns boolean language sql stable security definer set search_path = public, pg_catalog
 as $$
-  select coalesce((select role = 'student' and consent_status in ('approved', 'legacy')
+  select coalesce((select role = 'student' and (class_level = 9 or (class_level = 8 and consent_status in ('approved', 'legacy')))
     from public.profiles where id = auth.uid()), false)
 $$;
 revoke all on function private.is_approved_student() from public;
@@ -108,7 +109,7 @@ as $$
 declare result public.student_consent_requests%rowtype;
 begin
   perform pg_advisory_xact_lock(hashtextextended('consent:' || target_student::text, 0));
-  if not exists (select 1 from public.profiles where id = target_student and role = 'student' and consent_status in ('pending', 'changes_requested')) then
+  if not exists (select 1 from public.profiles where id = target_student and role = 'student' and class_level = 8 and consent_status in ('pending', 'changes_requested')) then
     raise exception 'A student awaiting approval is required';
   end if;
   if exists (select 1 from public.student_consent_requests where student_id = target_student and status = 'pending') then
@@ -130,14 +131,17 @@ declare result public.student_consent_requests%rowtype; student uuid;
 begin
   if decision not in ('approved', 'changes_requested') then raise exception 'Invalid review decision'; end if;
   if not exists (select 1 from public.profiles where id = reviewer and role in ('mentor', 'admin')) then raise exception 'Mentor access required'; end if;
-  select student_id into student from public.student_consent_requests where id = target_request;
+  select r.student_id into student from public.student_consent_requests r
+    join public.profiles p on p.id = r.student_id
+    where r.id = target_request and p.role = 'student' and p.class_level = 8;
   if student is null then raise exception 'Request not found'; end if;
   perform pg_advisory_xact_lock(hashtextextended('consent:' || student::text, 0));
   update public.student_consent_requests
     set status = decision, reviewed_by = reviewer, reviewed_at = now(), review_note = nullif(left(trim(coalesce(note, '')), 1000), '')
     where id = target_request and status = 'pending' returning * into result;
   if result.id is null then raise exception 'This request is no longer awaiting review'; end if;
-  update public.profiles set consent_status = decision where id = student and role = 'student';
+  update public.profiles set consent_status = decision where id = student and role = 'student' and class_level = 8;
+  if not found then raise exception 'The student is no longer in Class 8'; end if;
   insert into public.audit_events(actor_id, event_type, target_id) values (reviewer, 'parent_consent_' || decision, student);
   return result;
 end;

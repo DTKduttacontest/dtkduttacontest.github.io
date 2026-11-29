@@ -67,7 +67,13 @@ export function requireAdmin(profile: PortalProfile) {
 
 export function requireStudent(profile: PortalProfile) {
   if (profile.role !== "student") throw new Error("Student access is required.");
-  if (!["approved", "legacy"].includes(profile.consent_status)) throw new Error("A mentor must approve your parent or guardian consent form first.");
+  if (!studentHasPortalAccess(profile)) throw new Error("A mentor must approve your parent or guardian consent form first.");
+}
+
+// Class 9 continues under the current process; this is not a consent approval.
+export function studentHasPortalAccess(profile: PortalProfile) {
+  return profile.role === "student" && (profile.class_level === 9 ||
+    (profile.class_level === 8 && ["approved", "legacy"].includes(profile.consent_status)));
 }
 
 export function cleanFilename(value: unknown) {

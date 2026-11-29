@@ -123,7 +123,7 @@ function renderLanding(message = "", type = "", registrationDefaults = {}) {
       <section class="portal-card portal-auth-card" aria-labelledby="auth-title">
         <div class="portal-auth-heading">
           <h2 id="auth-title">${signingIn ? "Sign in" : "Create your account"}</h2>
-          <p>${signingIn ? "Use the email address and password connected to your profile." : "Students verify their email and submit a signed parent or guardian consent form for mentor review. Mentor accounts need email verification and contest approval."}</p>
+          <p>${signingIn ? "Use the email address and password connected to your profile." : "Students verify their email. Class 8 students also submit a signed parent or guardian consent form for mentor review. Mentor accounts need email verification and contest approval."}</p>
         </div>
         <div class="portal-auth-tabs" role="tablist" aria-label="Account option">
           <button type="button" id="show-sign-in" role="tab" aria-selected="${signingIn}">Sign in</button>
@@ -431,7 +431,7 @@ async function renderStudentConsent() {
       ? "A mentor has asked for a corrected form. Please read their note, then upload a new signed PDF."
       : "Download the form, ask your parent or guardian to read and sign it, then upload a clear PDF scan. A mentor will review it before your student workspace opens.";
   app.innerHTML = `<div class="portal-shell"><section class="portal-card" style="max-width:700px;margin:3rem auto;padding:1.5rem;">
-    <p class="portal-eyebrow">Student account</p><h1>Parent or guardian consent</h1>
+    <p class="portal-eyebrow">Class 8 student account</p><h1>Parent or guardian consent</h1>
     <p class="portal-lede">${escapeHtml(message)}</p>
     ${returned && request.review_note ? `<div class="portal-notice"><strong>Mentor's note:</strong> ${escapeHtml(request.review_note)}</div>` : ""}
     <div class="portal-button-row"><a class="portal-button portal-secondary" href="parent-consent-form.pdf" target="_blank" rel="noopener">Download consent form</a>${waiting ? `<button class="portal-button portal-secondary" id="refresh-consent" type="button">Check approval status</button>` : ""}<button class="portal-button portal-secondary" id="consent-sign-out" type="button">Sign out</button></div>
@@ -486,7 +486,7 @@ async function bootAuthenticated() {
     await completeProfile(profileDataFromMetadata(session.user));
     return;
   }
-  if (profile.role === "student" && !["approved", "legacy"].includes(profile.consent_status)) {
+  if (profile.role === "student" && Number(profile.class_level) !== 9 && !["approved", "legacy"].includes(profile.consent_status)) {
     await renderStudentConsent();
     return;
   }
@@ -570,7 +570,7 @@ function mentorDashboard() {
       <article class="portal-metric"><strong>${currentTemplates}/8</strong><span>current workbooks uploaded</span></article>
     </section>
     <section aria-labelledby="subject-list-title" style="margin-top: 2rem;">
-      <div class="portal-dashboard-toolbar"><div><h2 id="subject-list-title">Subject workspaces</h2><p class="portal-muted portal-small">Open a subject to upload its current workbook or review every student submission.</p></div><div class="portal-dashboard-controls"><button class="portal-button portal-secondary" type="button" data-mentor-action="student-approvals">Student approvals</button>${state.profile.role === "admin" ? `<button class="portal-button portal-secondary" type="button" data-mentor-action="drive-setup">Connect Google Drive folders</button><button class="portal-button portal-secondary" type="button" data-mentor-action="approvals">Mentor approvals</button>` : ""}</div></div>
+      <div class="portal-dashboard-toolbar"><div><h2 id="subject-list-title">Subject workspaces</h2><p class="portal-muted portal-small">Open a subject to upload its current workbook or review every student submission.</p></div><div class="portal-dashboard-controls"><button class="portal-button portal-secondary" type="button" data-mentor-action="student-approvals">Class 8 approvals</button>${state.profile.role === "admin" ? `<button class="portal-button portal-secondary" type="button" data-mentor-action="drive-setup">Connect Google Drive folders</button><button class="portal-button portal-secondary" type="button" data-mentor-action="approvals">Mentor approvals</button>` : ""}</div></div>
       <div class="portal-subject-grid">${SUBJECTS.map(mentorSubjectCard).join("")}</div>
     </section>`;
 }
@@ -890,7 +890,7 @@ async function renderStudentApprovals() {
   const response = await invokeFunction("list-student-consents", {});
   if (response.error) return renderErrorPage(humanError(response.error.message));
   const requests = response.data?.requests || [];
-  app.innerHTML = `<div class="portal-shell"><button class="portal-back-link" id="back-dashboard" type="button">← Back to dashboard</button><section class="portal-panel"><p class="portal-eyebrow">Mentor review</p><h1>Student approvals</h1><p class="portal-lede">Open each signed parent or guardian consent form and check it before approving the student. If it needs correction, send a note so the student can upload it again.</p>${requests.length ? `<div class="portal-submission-list">${requests.map((request) => `<article class="portal-submission-item"><span><strong>${escapeHtml(request.profile?.display_name || "Student")}</strong><span>${escapeHtml(request.profile?.school || "")} · Class ${escapeHtml(request.profile?.class_level || "")} · ${escapeHtml(request.profile?.section || "")}<br>Submitted ${formatDate(request.submitted_at || request.created_at, true)}</span></span><button class="portal-button" type="button" data-review-consent="${escapeHtml(request.id)}">Review form</button></article>`).join("")}</div>` : `<p class="portal-muted">There are no student consent forms waiting for review.</p>`}</section></div>`;
+  app.innerHTML = `<div class="portal-shell"><button class="portal-back-link" id="back-dashboard" type="button">← Back to dashboard</button><section class="portal-panel"><p class="portal-eyebrow">Mentor review</p><h1>Class 8 student approvals</h1><p class="portal-lede">Open each signed parent or guardian consent form and check it before approving the Class 8 student. If it needs correction, send a note so the student can upload it again.</p>${requests.length ? `<div class="portal-submission-list">${requests.map((request) => `<article class="portal-submission-item"><span><strong>${escapeHtml(request.profile?.display_name || "Student")}</strong><span>${escapeHtml(request.profile?.school || "")} · Class ${escapeHtml(request.profile?.class_level || "")} · ${escapeHtml(request.profile?.section || "")}<br>Submitted ${formatDate(request.submitted_at || request.created_at, true)}</span></span><button class="portal-button" type="button" data-review-consent="${escapeHtml(request.id)}">Review form</button></article>`).join("")}</div>` : `<p class="portal-muted">There are no Class 8 consent forms waiting for review.</p>`}</section></div>`;
   document.querySelector("#back-dashboard").addEventListener("click", loadDashboard);
   document.querySelectorAll("[data-review-consent]").forEach((button) => button.addEventListener("click", () => reviewStudentConsent(requests.find((item) => item.id === button.dataset.reviewConsent))));
 }

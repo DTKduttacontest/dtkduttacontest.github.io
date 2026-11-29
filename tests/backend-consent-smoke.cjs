@@ -10,7 +10,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const strip = source => stripTypeScriptTypes(source, { mode: 'strip' });
 
 let profile, rows, files, calls, rpcResult;
-function reset() { profile = {id:'student-one',role:'student',consent_status:'pending'}; rows=[]; files=new Map(); calls=[]; rpcResult=null; }
+function reset() { profile = {id:'student-one',role:'student',class_level:8,consent_status:'pending'}; rows=[]; files=new Map(); calls=[]; rpcResult=null; }
 function query(table) {
   let filters=[], updateData=null;
   return {
@@ -95,6 +95,10 @@ const call = async (fn,req) => {const response=await fn(req); let data; try {dat
   assert.equal(calls.length,0,'invalid uploads do not allocate records');
   profile.consent_status='approved'; x=await call(start,post({byte_size:10,mime_type:'application/pdf'})); assert.equal(x.response.status,403);
   profile.consent_status='legacy'; x=await call(start,post({byte_size:10,mime_type:'application/pdf'})); assert.equal(x.response.status,403);
+  profile.consent_status='pending'; profile.class_level=9;
+  x=await call(start,post({byte_size:10,mime_type:'application/pdf'})); assert.equal(x.response.status,403,'Class 9 cannot submit the Class 8 form');
+  x=await call(finish,post({request_id:'r1'})); assert.equal(x.response.status,403,'Class 9 cannot finish a Class 8 form');
+  profile.class_level=8;
   profile.consent_status='pending'; rpcResult={id:'r1',storage_path:'student-one/r1.pdf'};
   x=await call(start,post({byte_size:10,mime_type:'application/pdf',original_filename:'test.pdf'})); assert.equal(x.response.status,200);
   assert.equal(x.data.storage_path,'student-one/r1.pdf');
@@ -112,5 +116,15 @@ const call = async (fn,req) => {const response=await fn(req); let data; try {dat
   files.set('file.pdf',new Blob(['%PDF-data']));
   x=await call(finish,post({request_id:'r1'})); assert.equal(x.response.status,200); assert.equal(rows[0].status,'pending');
   assert.ok(calls.some(c=>c.op==='insert' && c.table==='audit_events'));
+
+  const shared=read('_shared/portal.ts');
+  const accessFn=shared.match(/export function studentHasPortalAccess\([\s\S]*?\n\}/)[0].replace('export ', '');
+  const access=vm.runInNewContext(strip(accessFn+'\nstudentHasPortalAccess'));
+  assert.equal(access({role:'student',class_level:8,consent_status:'pending'}),false,'new Class 8 student remains gated');
+  assert.equal(access({role:'student',class_level:8,consent_status:'approved'}),true,'approved Class 8 student has access');
+  assert.equal(access({role:'student',class_level:8,consent_status:'legacy'}),true,'existing Class 8 student retains access');
+  assert.equal(access({role:'student',class_level:9,consent_status:'pending'}),true,'Class 9 keeps access without any consent approval');
+  assert.equal(access({role:'student',class_level:null,consent_status:'pending'}),false,'unknown class fails closed');
+  assert.equal(access({role:'mentor_pending',class_level:9,consent_status:'pending'}),false,'Class 9 does not grant staff access');
   console.log('Consent backend offline checks passed.');
 })().catch(error=>{ console.error(error); process.exitCode=1; });

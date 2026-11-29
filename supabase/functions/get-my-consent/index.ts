@@ -6,7 +6,7 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return error("Method not allowed.", 405);
   try {
     const { profile, admin } = await requirePortalUser(request);
-    if (profile.role !== "student") return error("Student access is required.", 403);
+    if (profile.role !== "student" || profile.class_level !== 8) return error("Class 8 student access is required.", 403);
     const { data, error: lookupError } = await admin.from("student_consent_requests")
       .select("id,status,review_note,created_at").eq("student_id", profile.id)
       .neq("status", "superseded").order("created_at", { ascending: false }).limit(1).maybeSingle();

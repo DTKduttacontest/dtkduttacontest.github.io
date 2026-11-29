@@ -8,8 +8,8 @@ Deno.serve(async (request) => {
     const { profile, admin } = await requirePortalUser(request);
     requireStaff(profile);
     const { data, error: lookupError } = await admin.from("student_consent_requests")
-      .select("id,student_id,status,created_at,submitted_at,review_note,profile:profiles!student_consent_requests_student_id_fkey(display_name,school,class_level,section)")
-      .eq("status", "pending").order("submitted_at", { ascending: true }).limit(200);
+      .select("id,student_id,status,created_at,submitted_at,review_note,profile:profiles!student_consent_requests_student_id_fkey!inner(display_name,school,class_level,section)")
+      .eq("status", "pending").eq("profile.class_level", 8).order("submitted_at", { ascending: true }).limit(200);
     if (lookupError) throw new Error("Could not load consent requests.");
     return json({ requests: data || [] });
   } catch (caught) {

@@ -6,7 +6,7 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return error("Method not allowed.", 405);
   try {
     const { profile, admin } = await requirePortalUser(request);
-    if (profile.role !== "student" || !["pending", "changes_requested"].includes(profile.consent_status)) return error("This account does not need a consent upload.", 403);
+    if (profile.role !== "student" || profile.class_level !== 8 || !["pending", "changes_requested"].includes(profile.consent_status)) return error("This account does not need this consent upload.", 403);
     const body = await requestJson(request) as Record<string, unknown>;
     const size = Number(body.byte_size);
     const mime = String(body.mime_type || "");
