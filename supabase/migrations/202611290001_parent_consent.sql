@@ -24,6 +24,8 @@ create index on public.student_consent_requests (student_id, created_at desc);
 create index on public.student_consent_requests (status, submitted_at);
 alter table public.student_consent_requests enable row level security;
 -- No client table policies: all access is checked in server-side functions.
+revoke all on table public.student_consent_requests from public, anon, authenticated;
+grant all on table public.student_consent_requests to service_role;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('parent-consents', 'parent-consents', false, 10485760, array['application/pdf'])
