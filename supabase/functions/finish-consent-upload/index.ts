@@ -18,11 +18,12 @@ Deno.serve(async (request) => {
       await admin.storage.from("parent-consents").remove([row.storage_path]);
       return error("Please upload a complete, valid PDF file.", 400);
     }
-    const { data: saved, error: saveError } = await admin.from("student_consent_requests")
-      .update({ status: "pending", submitted_at: new Date().toISOString() })
-      .eq("id", row.id).eq("student_id", profile.id).eq("status", "uploading").select("id").maybeSingle();
+    // The database serializes this transition with replacement and review.
+    // A validated file can only be finalized while its exact request is active.
+    const { data: saved, error: saveError } = await admin.rpc("finish_parent_consent", {
+      target_request: row.id, target_student: profile.id,
+    }).single();
     if (saveError || !saved) return error("This upload was replaced. Please try again.", 409);
-    await admin.from("audit_events").insert({ actor_id: profile.id, event_type: "parent_consent_submitted", target_id: row.id });
     return json({ submitted: true });
   } catch (caught) {
     return error(caught instanceof Error ? caught.message : "Could not complete the upload.", 400);

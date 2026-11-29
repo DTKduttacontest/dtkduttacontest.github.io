@@ -23,6 +23,9 @@ create table public.student_consent_requests (
 );
 create index on public.student_consent_requests (student_id, created_at desc);
 create index on public.student_consent_requests (status, submitted_at);
+-- A student can have at most one in-flight or reviewable form.
+create unique index one_active_parent_consent_per_student
+  on public.student_consent_requests (student_id) where status in ('uploading', 'pending');
 alter table public.student_consent_requests enable row level security;
 -- No client table policies: all access is checked in server-side functions.
 revoke all on table public.student_consent_requests from public, anon, authenticated;
@@ -124,6 +127,28 @@ begin
 end;
 $$;
 
+-- Finalization uses the same lock as starting a replacement and reviewing a form.
+-- The Edge Function verifies the private object's size and PDF signature first.
+create or replace function public.finish_parent_consent(target_request uuid, target_student uuid)
+returns public.student_consent_requests language plpgsql security definer set search_path = public, pg_catalog
+as $$
+declare result public.student_consent_requests%rowtype;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('consent:' || target_student::text, 0));
+  if not exists (select 1 from public.profiles where id = target_student and role = 'student' and class_level = 8 and consent_status in ('pending', 'changes_requested')) then
+    raise exception 'A Class 8 student awaiting approval is required';
+  end if;
+  update public.student_consent_requests
+    set status = 'pending', submitted_at = now()
+    where id = target_request and student_id = target_student and status = 'uploading'
+    returning * into result;
+  if result.id is null then raise exception 'This upload is no longer active'; end if;
+  insert into public.audit_events(actor_id, event_type, target_id)
+    values (target_student, 'parent_consent_submitted', target_request);
+  return result;
+end;
+$$;
+
 create or replace function public.review_parent_consent(target_request uuid, reviewer uuid, decision text, note text)
 returns public.student_consent_requests language plpgsql security definer set search_path = public, pg_catalog
 as $$
@@ -147,6 +172,8 @@ begin
 end;
 $$;
 revoke all on function public.start_parent_consent(uuid, uuid, text, bigint) from public, anon, authenticated;
+revoke all on function public.finish_parent_consent(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.review_parent_consent(uuid, uuid, text, text) from public, anon, authenticated;
 grant execute on function public.start_parent_consent(uuid, uuid, text, bigint) to service_role;
+grant execute on function public.finish_parent_consent(uuid, uuid) to service_role;
 grant execute on function public.review_parent_consent(uuid, uuid, text, text) to service_role;
