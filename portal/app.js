@@ -123,7 +123,7 @@ function renderLanding(message = "", type = "", registrationDefaults = {}) {
       <section class="portal-card portal-auth-card" aria-labelledby="auth-title">
         <div class="portal-auth-heading">
           <h2 id="auth-title">${signingIn ? "Sign in" : "Create your account"}</h2>
-          <p>${signingIn ? "Use the email address and password connected to your profile." : "Students verify their email. Mentor accounts need email verification and contest approval."}</p>
+          <p>${signingIn ? "Use the email address and password connected to your profile." : "Students verify their email and submit a signed parent or guardian consent form for mentor review. Mentor accounts need email verification and contest approval."}</p>
         </div>
         <div class="portal-auth-tabs" role="tablist" aria-label="Account option">
           <button type="button" id="show-sign-in" role="tab" aria-selected="${signingIn}">Sign in</button>
@@ -418,6 +418,56 @@ function renderPendingMentor({ approvalEmailSent = true } = {}) {
   document.querySelector("#pending-sign-out").addEventListener("click", signOut);
 }
 
+async function renderStudentConsent() {
+  app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Checking your consent form…</section>`;
+  const result = await invokeFunction("get-my-consent", {});
+  if (result.error) return renderErrorPage(humanError(result.error.message));
+  const request = result.data?.request;
+  const waiting = request?.status === "pending";
+  const returned = request?.status === "changes_requested";
+  const message = waiting
+    ? "Your form has been submitted. A mentor will review it before your student workspace opens."
+    : returned
+      ? "A mentor has asked for a corrected form. Please read their note, then upload a new signed PDF."
+      : "Download the form, ask your parent or guardian to read and sign it, then upload a clear PDF scan. A mentor will review it before your student workspace opens.";
+  app.innerHTML = `<div class="portal-shell"><section class="portal-card" style="max-width:700px;margin:3rem auto;padding:1.5rem;">
+    <p class="portal-eyebrow">Student account</p><h1>Parent or guardian consent</h1>
+    <p class="portal-lede">${escapeHtml(message)}</p>
+    ${returned && request.review_note ? `<div class="portal-notice"><strong>Mentor's note:</strong> ${escapeHtml(request.review_note)}</div>` : ""}
+    <div class="portal-button-row"><a class="portal-button portal-secondary" href="parent-consent-form.pdf" target="_blank" rel="noopener">Download consent form</a>${waiting ? `<button class="portal-button portal-secondary" id="refresh-consent" type="button">Check approval status</button>` : ""}<button class="portal-button portal-secondary" id="consent-sign-out" type="button">Sign out</button></div>
+    ${waiting ? "" : `<form id="consent-upload-form" class="portal-form" style="padding:0;margin-top:1.2rem;"><div class="portal-field"><label for="consent-pdf">Signed consent form (PDF, up to 10 MB)</label><input id="consent-pdf" type="file" accept="application/pdf,.pdf" required /></div><div class="portal-button-row"><button class="portal-button" type="submit">Submit for mentor review</button></div><div class="portal-progress" id="consent-progress"><span></span></div><p id="consent-upload-message" class="portal-form-message" aria-live="polite"></p></form>`}
+    </section></div>`;
+  document.querySelector("#consent-sign-out").addEventListener("click", signOut);
+  document.querySelector("#refresh-consent")?.addEventListener("click", bootAuthenticated);
+  document.querySelector("#consent-upload-form")?.addEventListener("submit", submitConsentPdf);
+}
+
+async function submitConsentPdf(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const file = form.querySelector("#consent-pdf").files?.[0];
+  const message = form.querySelector("#consent-upload-message");
+  const progress = form.querySelector("#consent-progress");
+  if (!file) return setMessage(message, "Choose a signed consent form in PDF format.", "error");
+  if (file.size > 10 * 1024 * 1024) return setMessage(message, "The consent form PDF must be 10 MB or smaller.", "error");
+  const validationError = await validatePdf(file);
+  if (validationError) return setMessage(message, validationError, "error");
+  setFormBusy(form, true, "Uploading…");
+  progress.classList.add("active");
+  try {
+    const started = await invokeFunction("start-consent-upload", { original_filename: file.name, byte_size: file.size, mime_type: file.type || "application/pdf" });
+    if (started.error) throw started.error;
+    await putStagingPdf(started.data.storage_path, file, (percent) => updateProgress(progress, percent), "parent-consents");
+    const finished = await invokeFunction("finish-consent-upload", { request_id: started.data.request_id });
+    if (finished.error) throw finished.error;
+    await bootAuthenticated();
+  } catch (caught) {
+    setMessage(message, humanError(caught.message || "The form could not be uploaded."), "error");
+    progress.classList.remove("active");
+    setFormBusy(form, false);
+  }
+}
+
 async function bootAuthenticated() {
   if (!supabase) return renderLanding("The portal is not connected yet.", "error");
   app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Opening your workspace…</section>`;
@@ -434,6 +484,10 @@ async function bootAuthenticated() {
   state.profile = profile;
   if (profile.role === "mentor_pending") {
     await completeProfile(profileDataFromMetadata(session.user));
+    return;
+  }
+  if (profile.role === "student" && !["approved", "legacy"].includes(profile.consent_status)) {
+    await renderStudentConsent();
     return;
   }
   await loadDashboard();
@@ -516,7 +570,7 @@ function mentorDashboard() {
       <article class="portal-metric"><strong>${currentTemplates}/8</strong><span>current workbooks uploaded</span></article>
     </section>
     <section aria-labelledby="subject-list-title" style="margin-top: 2rem;">
-      <div class="portal-dashboard-toolbar"><div><h2 id="subject-list-title">Subject workspaces</h2><p class="portal-muted portal-small">Open a subject to upload its current workbook or review every student submission.</p></div>${state.profile.role === "admin" ? `<div class="portal-dashboard-controls"><button class="portal-button portal-secondary" type="button" data-mentor-action="drive-setup">Connect Google Drive folders</button><button class="portal-button portal-secondary" type="button" data-mentor-action="approvals">Mentor approvals</button></div>` : ""}</div>
+      <div class="portal-dashboard-toolbar"><div><h2 id="subject-list-title">Subject workspaces</h2><p class="portal-muted portal-small">Open a subject to upload its current workbook or review every student submission.</p></div><div class="portal-dashboard-controls"><button class="portal-button portal-secondary" type="button" data-mentor-action="student-approvals">Student approvals</button>${state.profile.role === "admin" ? `<button class="portal-button portal-secondary" type="button" data-mentor-action="drive-setup">Connect Google Drive folders</button><button class="portal-button portal-secondary" type="button" data-mentor-action="approvals">Mentor approvals</button>` : ""}</div></div>
       <div class="portal-subject-grid">${SUBJECTS.map(mentorSubjectCard).join("")}</div>
     </section>`;
 }
@@ -750,7 +804,7 @@ async function validatePdf(file) {
   return "";
 }
 
-async function putStagingPdf(stagingPath, file, onProgress) {
+async function putStagingPdf(stagingPath, file, onProgress, bucket = "portal-staging") {
   if (!stagingPath || !state.session) throw new Error("The secure upload session could not be started. Please try again.");
 
   // Supabase recommends its resumable TUS route for files above 6 MB and for
@@ -776,7 +830,7 @@ async function putStagingPdf(stagingPath, file, onProgress) {
       chunkSize: 6 * 1024 * 1024,
       allowedMetaFields: ["bucketName", "objectName", "contentType", "cacheControl"],
       metadata: {
-        bucketName: "portal-staging",
+        bucketName: bucket,
         objectName: stagingPath,
         contentType: "application/pdf",
         cacheControl: "0",
@@ -820,6 +874,7 @@ function openPdfModal(url, title) {
 
 async function handleMentorAction(action) {
   if (action === "approvals") await renderMentorApprovals();
+  if (action === "student-approvals") await renderStudentApprovals();
   if (action === "drive-setup") {
     app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Connecting the contest Google Drive folders…</section>`;
     const response = await invokeFunction("bootstrap-drive", {});
@@ -828,6 +883,51 @@ async function handleMentorAction(action) {
       : { type: "success", message: "Google Drive is connected. The portal can now create the protected contest folders as students and mentors upload PDFs." };
     renderDashboard();
   }
+}
+
+async function renderStudentApprovals() {
+  app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Loading student requests…</section>`;
+  const response = await invokeFunction("list-student-consents", {});
+  if (response.error) return renderErrorPage(humanError(response.error.message));
+  const requests = response.data?.requests || [];
+  app.innerHTML = `<div class="portal-shell"><button class="portal-back-link" id="back-dashboard" type="button">← Back to dashboard</button><section class="portal-panel"><p class="portal-eyebrow">Mentor review</p><h1>Student approvals</h1><p class="portal-lede">Open each signed parent or guardian consent form and check it before approving the student. If it needs correction, send a note so the student can upload it again.</p>${requests.length ? `<div class="portal-submission-list">${requests.map((request) => `<article class="portal-submission-item"><span><strong>${escapeHtml(request.profile?.display_name || "Student")}</strong><span>${escapeHtml(request.profile?.school || "")} · Class ${escapeHtml(request.profile?.class_level || "")} · ${escapeHtml(request.profile?.section || "")}<br>Submitted ${formatDate(request.submitted_at || request.created_at, true)}</span></span><button class="portal-button" type="button" data-review-consent="${escapeHtml(request.id)}">Review form</button></article>`).join("")}</div>` : `<p class="portal-muted">There are no student consent forms waiting for review.</p>`}</section></div>`;
+  document.querySelector("#back-dashboard").addEventListener("click", loadDashboard);
+  document.querySelectorAll("[data-review-consent]").forEach((button) => button.addEventListener("click", () => reviewStudentConsent(requests.find((item) => item.id === button.dataset.reviewConsent))));
+}
+
+async function reviewStudentConsent(request) {
+  if (!request || !state.session) return;
+  let blob;
+  try {
+    const response = await fetch(`${functionBase}/get-student-consent?request_id=${encodeURIComponent(request.id)}`, { headers: { Authorization: `Bearer ${state.session.access_token}` } });
+    if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) throw new Error("Invalid response");
+    blob = await response.blob();
+  } catch {
+    alert("The consent form could not be opened. Please try again.");
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const modal = document.createElement("div");
+  modal.className = "portal-modal-backdrop";
+  modal.innerHTML = `<section class="portal-modal" role="dialog" aria-modal="true" aria-labelledby="student-review-title"><div class="portal-modal-head"><h2 id="student-review-title">Review consent: ${escapeHtml(request.profile?.display_name || "Student")}</h2><button type="button" class="portal-icon-button" aria-label="Close">×</button></div><div class="portal-workbook-viewer"><iframe title="Signed parent or guardian consent form" src="${url}"></iframe></div><p class="portal-small"><a href="${url}" download="signed-consent.pdf">Download the form</a> if it does not display above.</p><form id="student-review-form" class="portal-form"><p>Check that the student's details and parent or guardian signature are complete and legible.</p><div class="portal-field"><label for="student-review-note">Note to student (required if requesting a correction)</label><textarea id="student-review-note" maxlength="1000" rows="3"></textarea></div><div class="portal-button-row"><button class="portal-button" type="submit" name="decision" value="approved">Approve student</button><button class="portal-button portal-secondary" type="submit" name="decision" value="changes_requested">Request a corrected form</button></div><p class="portal-form-message" aria-live="polite"></p></form></section>`;
+  const close = () => { URL.revokeObjectURL(url); modal.remove(); };
+  modal.querySelector(".portal-icon-button").addEventListener("click", close);
+  modal.addEventListener("click", (event) => { if (event.target === modal) close(); });
+  modal.querySelector("#student-review-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const decision = event.submitter?.value;
+    const note = form.querySelector("#student-review-note").value.trim();
+    const message = form.querySelector(".portal-form-message");
+    if (!["approved", "changes_requested"].includes(decision)) return;
+    if (decision === "changes_requested" && !note) return setMessage(message, "Please explain what needs to be corrected.", "error");
+    form.querySelectorAll("button[type=submit]").forEach((button) => { button.disabled = true; });
+    const result = await invokeFunction("review-student-consent", { request_id: request.id, decision, note });
+    if (result.error) { setMessage(message, humanError(result.error.message), "error"); form.querySelectorAll("button[type=submit]").forEach((button) => { button.disabled = false; }); return; }
+    close();
+    await renderStudentApprovals();
+  });
+  document.body.append(modal);
 }
 
 async function renderMentorApprovals() {
