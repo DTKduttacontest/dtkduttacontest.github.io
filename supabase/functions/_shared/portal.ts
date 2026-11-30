@@ -23,6 +23,7 @@ export type PortalProfile = {
   id: string;
   display_name: string;
   role: PortalRole;
+  consent_status: "pending" | "approved" | "changes_requested" | "legacy";
   school: string | null;
   class_level: number | null;
   section: string | null;
@@ -66,6 +67,13 @@ export function requireAdmin(profile: PortalProfile) {
 
 export function requireStudent(profile: PortalProfile) {
   if (profile.role !== "student") throw new Error("Student access is required.");
+  if (!studentHasPortalAccess(profile)) throw new Error("A mentor must approve your parent or guardian consent form first.");
+}
+
+// Class 9 continues under the current process; this is not a consent approval.
+export function studentHasPortalAccess(profile: PortalProfile) {
+  return profile.role === "student" && (profile.class_level === 9 ||
+    (profile.class_level === 8 && ["approved", "legacy"].includes(profile.consent_status)));
 }
 
 export function cleanFilename(value: unknown) {
@@ -119,3 +127,4 @@ export function randomDigits(length = 8) {
   const bytes = crypto.getRandomValues(new Uint32Array(length));
   return [...bytes].map((value) => String(value % 10)).join("");
 }
+

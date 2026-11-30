@@ -1,5 +1,5 @@
 import { corsHeaders, error, optionsResponse } from "../_shared/http.ts";
-import { requirePortalUser } from "../_shared/portal.ts";
+import { requirePortalUser, studentHasPortalAccess } from "../_shared/portal.ts";
 import { googleAccessToken, streamDrivePdf } from "../_shared/drive.ts";
 
 Deno.serve(async (request) => {
@@ -7,6 +7,7 @@ Deno.serve(async (request) => {
   if (request.method !== "GET") return error("Method not allowed.", 405);
   try {
     const { profile, admin } = await requirePortalUser(request);
+    if (profile.role === "student" && !studentHasPortalAccess(profile)) return error("A mentor must approve your parent or guardian consent form first.", 403);
     const url = new URL(request.url);
     const submissionId = url.searchParams.get("submission_id");
     const workbookVersionId = url.searchParams.get("workbook_version_id");
@@ -40,3 +41,4 @@ Deno.serve(async (request) => {
     return error(caught instanceof Error ? caught.message : "The PDF could not be opened.", 400);
   }
 });
+
