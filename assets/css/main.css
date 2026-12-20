@@ -4262,3 +4262,23 @@ input, select, textarea {
 		}
 
 	}
+
+/* Keep the Tree of Inquiry available alongside the menu. */
+#header nav .inquiry-tab {
+  color: #fff;
+  margin-right: .45em;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.38);
+  background: rgba(30,33,52,.48);
+}
+#header nav .inquiry-tab:hover,
+#header nav .inquiry-tab:focus-visible {
+  background: #fff;
+  color: #2e3141;
+}
+@media screen and (max-width: 736px) {
+  #header nav .inquiry-tab { margin: 0; padding: 0 .7em; box-shadow: none; }
+}
+@media screen and (max-width: 460px) {
+  #header:not(.alt) .inquiry-tab span { display: none; }
+}

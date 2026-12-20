@@ -109,6 +109,12 @@
 				})
 				.on('click', 'a', function(event) {
 
+					// Let the browser open separate tabs before the click ends.
+					if (this.target === '_blank') {
+						$menu._hide();
+						return;
+					}
+
 					var href = $(this).attr('href');
 
 					event.preventDefault();
