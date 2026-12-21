@@ -24,6 +24,10 @@ const run=header+extra+code+ `
 }
 assert.equal(works.length,1034);assert.equal(mentorProfiles.length,15);
 assert.equal(mentorProfiles.filter(p=>p.reflection).length,8);
+for (const person of mentorProfiles.filter(p=>p.reflection)) {
+ assert.equal(person.source,'https://drive.google.com/file/d/1nLz-sWKJtcog7IIYso8b1VP65Lm3u6z1/preview');
+ assert(person.page);
+}
 assert.equal(new Set(Object.values(flowerKeys)).size,works.length);
 assert.equal(readingList.length,34);
 assert(!/Another leaf|Follow an ant|lilac|Watch it fall/i.test(html));
