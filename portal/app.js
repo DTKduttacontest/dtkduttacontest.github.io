@@ -545,7 +545,7 @@ function mentorDashboard() {
         <h2 id="portal-flower-heading">Flower reviews</h2>
         <p>Pink flowers await review. Accept a question to turn it yellow and show your name to students. Only approved mentors can read comments.</p>
       </div>
-      <a class="portal-button" href="../tree-of-inquiry/?review=1">Review flowers <span aria-hidden="true">→</span></a>
+      <a class="portal-button" href="../tree-of-inquiry/?review=1&amp;v=ef78b3e">Review flowers <span aria-hidden="true">→</span></a>
     </section>` : ""}
     <section aria-labelledby="subject-list-title" style="margin-top: 2rem;">
       <div class="portal-dashboard-toolbar"><div><h2 id="subject-list-title">Subject workspaces</h2><p class="portal-muted portal-small">Open a subject to upload its current workbook or review every student submission.</p></div>${state.profile.role === "admin" ? `<div class="portal-dashboard-controls"><button class="portal-button portal-secondary" type="button" data-mentor-action="drive-setup">Connect Google Drive folders</button><button class="portal-button portal-secondary" type="button" data-mentor-action="approvals">Mentor approvals</button></div>` : ""}</div>
