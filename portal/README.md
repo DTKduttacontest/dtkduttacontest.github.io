@@ -104,3 +104,42 @@ pepper in this repository or in `portal-config.js`.
 Before going live, test with one student account and one mentor account:
 verify sign-up, mentor approval, Drive setup, a PDF upload, a comment, PDF
 viewing permissions, and workbook replacement.
+
+## Tree of Inquiry reviews
+
+The portal's approved mentor dashboard includes **Flower reviews**. The link opens
+`/tree-of-inquiry/?review=1` in the existing portal session. Only an approved
+mentor can open notes or save a decision. Submission review and flower review
+have different permissions. Student, pending and admin-only profiles cannot
+review flowers.
+
+Apply the portal schema, flower review migration and reading-list migration in
+version order on a new installation. The public tree uses only the
+`flower_statuses` projection. Keep the schemas `private` and `flower_access`
+outside the exposed API schemas. The contest reading list starts with 34
+accepted flowers and no individual reviewer or claimed review date. Their
+history shows the import date. A later mentor review supersedes the prior
+decision. The other 1,000 questions start unreviewed.
+
+- Pink marks questions awaiting review. Yellow marks approved questions.
+- A rejected flower lands on the ground. Visitors cannot open its question or
+  read its review through the interface. The published research metadata is
+  still in the static HTML. Keep confidential material out of the HTML.
+- A mentor can reopen the question from the Rejected list. The earlier
+  decisions remain in the review history. If two people submit decisions at
+  once, the second mentor needs to review the change and choose again.
+- Browser dictation can use a remote speech service. Keep student details out
+  of notes. A mentor can type or use device dictation when the browser cannot
+  access speech recognition.
+
+To add or change questions, update the HTML and add a migration for their
+catalogue keys. Keep the original numeric ID. Use a new key when content
+changes so the revised question starts pink. The suffix is the first 16 hex
+digits of SHA-256 over UTF-8 compact JSON for the ordered array of DOI or
+source URL, title, question, synopsis, local idea, author, year and journal.
+Retire superseded keys by setting their catalogue entry inactive.
+
+From the repository root, run `node _tests/check-tree.cjs`,
+`node _tests/check-dictation.cjs` and `node _tests/check-adapter.cjs`.
+The isolated database test in `_tests/check-flower-db.mjs` uses PGlite and
+requires the three SQL file paths above. It creates no real accounts.

@@ -210,3 +210,32 @@ a { color: inherit; }
   .portal-subject-grid, .portal-admin-grid { grid-template-columns: 1fr; }
   .portal-workbook-viewer, .portal-workbook-viewer iframe { min-height: 360px; height: 360px; }
 }
+
+/* Approved mentors' Tree of Inquiry workspace */
+.portal-flowers {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1.25rem;
+  margin: 1.25rem 0 2rem;
+  padding: 1.2rem 1.6rem;
+  border-radius: 1rem;
+  border: 1px solid #d9ded2;
+  background: linear-gradient(100deg, #fcf6e7, #fffdf8 57%, #fff8d8);
+}
+.portal-flowers .portal-eyebrow { margin-bottom: .25rem; color: #43644a; }
+.portal-flowers h2 { margin-bottom: .4rem; color: #233f31; }
+.portal-flowers p:last-child { margin: 0; max-width: 66ch; color: #4f5658; font-size: .91rem; line-height: 1.5; }
+.portal-flowers .portal-button { background: #284d3b; }
+.portal-flowers .portal-button:hover { background: #183228; }
+.portal-flowers .portal-button:focus-visible { outline: 3px solid #916326; }
+.portal-flowers .portal-button span { font-size: 1.12rem; }
+@media (max-width: 730px) {
+  .portal-flowers { grid-template-columns: auto minmax(0,1fr); padding: 1rem; gap: .8rem; }
+  .portal-flowers svg { width: 4.5rem; height: auto; }
+  .portal-flowers .portal-button { grid-column: 1/-1; }
+}
+@media (max-width: 390px) {
+  .portal-flowers { grid-template-columns: 1fr; }
+  .portal-flowers svg { display: none; }
+}

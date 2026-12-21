@@ -172,7 +172,7 @@ function signUpForm(defaults = {}) {
         <div class="portal-field"><label>Account type <span class="portal-required">*</span></label><div class="portal-role-choices"><label class="portal-role-choice"><input type="radio" name="role" value="student" ${defaults.requestedRole !== "mentor" ? "checked" : ""}/><strong>Student</strong><span>Submit your own work and read feedback.</span></label><label class="portal-role-choice"><input type="radio" name="role" value="mentor" ${defaults.requestedRole === "mentor" ? "checked" : ""}/><strong>Mentor</strong><span>Requires your own email verification and contest approval.</span></label></div></div>
       </div>
       <div class="portal-button-row"><button class="portal-button" type="submit" ${portalAvailable ? "" : "disabled"}>Send verification email</button></div>
-      <p class="portal-form-help">A mentor applicant does not get access until the contest super-admin approves the request. Student and mentor profile details are used only for this learning portal.</p>
+      <p class="portal-form-help">A mentor applicant does not get access until the contest super-admin approves the request. Student profiles stay within the portal. When a mentor accepts a Tree of Inquiry question, the mentor’s display name and review date appear on its public card.</p>
     </form>`;
 }
 
@@ -515,6 +515,38 @@ function mentorDashboard() {
       <article class="portal-metric"><strong>${reviewed}</strong><span>marked reviewed</span></article>
       <article class="portal-metric"><strong>${currentTemplates}/8</strong><span>current workbooks uploaded</span></article>
     </section>
+    ${state.profile.role === "mentor" && state.profile.approved_at ? `
+    <section aria-labelledby="portal-flower-heading" class="portal-flowers">
+      <svg viewBox="0 0 128 94" width="124" height="92" aria-hidden="true" focusable="false">
+        <defs>
+          <g id="portal-petal">
+            <path d="M0 2 C-4 -2 -17 -10 -12 -19 Q-7 -27 0 -23 C9 -27 16 -19 12 -11 Q10 -4 0 2Z" stroke-width="1.2"/>
+            <path d="M0 0 Q-2 -9 1 -19 M-1 -2 Q-5 -8 -7 -14 M0 -3 Q6 -12 7 -15" fill="none" opacity=".5" stroke-width=".8"/>
+          </g>
+          <g id="portal-bloom">
+            <use href="#portal-petal"/><use href="#portal-petal" transform="rotate(72)"/>
+            <use href="#portal-petal" transform="rotate(144)"/><use href="#portal-petal" transform="rotate(216)"/>
+            <use href="#portal-petal" transform="rotate(288)"/>
+            <circle r="7" fill="#efb348" stroke="#835234"/>
+            <circle r="4.5" stroke="#875028" stroke-width="2" stroke-dasharray="1.5 2" fill="#fff0a8"/>
+          </g>
+        </defs>
+        <path d="M12 88 Q28 72 67 58 T101 24 M57 62 Q33 56 31 35 M73 55 Q97 68 116 63" stroke="#715032" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <g fill="#73915e" stroke="#345b41" stroke-width="1.5">
+          <path d="M33 73 Q11 79 4 55 Q24 54 33 73Z M62 58 Q42 37 58 10 Q77 35 62 58Z M76 56 Q96 50 111 83 Q88 81 76 56Z"/>
+          <path d="M40 70Q50 86 73 85Q62 67 40 70Z M99 62Q108 46 125 49Q116 65 99 62Z" fill="#aac279"/>
+        </g>
+        <path d="M33 73 L11 60 M62 58 L58 17 M76 56 L105 78 M40 70L68 83 M99 62L120 51" fill="none" stroke="#ecedb9" stroke-width="1.4"/>
+        <use href="#portal-bloom" transform="translate(29 35) rotate(-14) scale(.94)" fill="#ffbfc7" stroke="#a64a61"/>
+        <use href="#portal-bloom" transform="translate(93 29) rotate(17) scale(1.1)" fill="#ffdd50" stroke="#935514"/>
+      </svg>
+      <div>
+        <p class="portal-eyebrow">Tree of Inquiry</p>
+        <h2 id="portal-flower-heading">Flower reviews</h2>
+        <p>Pink flowers await review. Accept a question to turn it yellow and show your name to students. Only approved mentors can read comments.</p>
+      </div>
+      <a class="portal-button" href="../tree-of-inquiry/?review=1">Review flowers <span aria-hidden="true">→</span></a>
+    </section>` : ""}
     <section aria-labelledby="subject-list-title" style="margin-top: 2rem;">
       <div class="portal-dashboard-toolbar"><div><h2 id="subject-list-title">Subject workspaces</h2><p class="portal-muted portal-small">Open a subject to upload its current workbook or review every student submission.</p></div>${state.profile.role === "admin" ? `<div class="portal-dashboard-controls"><button class="portal-button portal-secondary" type="button" data-mentor-action="drive-setup">Connect Google Drive folders</button><button class="portal-button portal-secondary" type="button" data-mentor-action="approvals">Mentor approvals</button></div>` : ""}</div>
       <div class="portal-subject-grid">${SUBJECTS.map(mentorSubjectCard).join("")}</div>
@@ -927,7 +959,7 @@ async function initialize() {
   if (!configReady) return renderLanding();
   const recoveryLink = /(?:^|[&#])type=recovery(?:&|$)/.test(window.location.hash);
   try {
-    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
+    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.120.1");
     supabase = createClient(PORTAL_CONFIG.supabaseUrl, PORTAL_CONFIG.supabaseAnonKey);
   } catch {
     portalAvailable = false;
