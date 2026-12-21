@@ -1592,7 +1592,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>',fmt=n=>n.toLocaleString('en-US');
 let pins=[],mode='',selected=null,detail=null,pinKey='dtkinquiry-v1-sample',returnFocus;
 try{pins=JSON.parse(localStorage.getItem(pinKey)||'[]').filter(id=>works.some(z=>z.id===id)).slice(-5)}catch{pins=[]}
-let ww,hh,base,cx,cy,baseX,baseY,scale=1,small=false,anim=0,dragOffset=false;
+let ww,hh,base,cx,cy,baseX,baseY,scale=1,small=false,anim=0,guideDismissed=false;
+const overviewZoom=1.15;
 const projectName=f=>f.title;
 const projectStatus=f=>f.ground?'An inquiry to continue':f.project?'Completed project':'Ongoing project';
 const projectLabel=f=>[projectStatus(f),f.school].filter(Boolean).join(' · ');
@@ -1652,6 +1653,7 @@ el('fallenIcon').src=fallen[0].src;
 function syncPins(){el('count').textContent=pins.length;el('pinButton').setAttribute('aria-label','Pinned questions, '+pins.length+' of 5');if(base)drawFlowers()}
 syncPins();
 function layout(reset=false){
+ panAim=null;
  let p=plate.getBoundingClientRect();ww=stage.clientWidth;hh=stage.clientHeight;small=ww/hh<1.04||(ww<=760&&hh>580);
  land.classList.toggle('mobile',small);
  let pad=small?6:Math.max(18,.022*ww),left=small?pad:Math.min(ww*.248+max(0,(1030-ww)*.15),404),top=small?clamp(hh*.155,95,145):max(28,hh*.038),bottom=small?clamp(hh*.292,267,286):max(hh*.081,61);
@@ -1694,8 +1696,11 @@ function refine(){
 }
 function render(){
  refine();
- let s=base*scale,near=scale>1.15||dragOffset;
- land.classList.toggle('near',near||mode!=='');plate.style.transform='translate3d('+(cx-s*W/2)+'px,'+(cy-s*H/2)+'px,0) scale('+s+')';
+ const s=base*scale,near=scale>overviewZoom||!!mode;
+ if(scale>overviewZoom)guideDismissed=false;
+ land.classList.toggle('near',near);
+ land.classList.toggle('quiet',near||guideDismissed);
+ plate.style.transform='translate3d('+(cx-s*W/2)+'px,'+(cy-s*H/2)+'px,0) scale('+s+')';
  traceLayer.style.transform=plate.style.transform;
  el('pct').textContent=Math.round(scale*100)+'%';
  el('zoomOut').disabled=scale<=.701;el('zoomIn').disabled=scale>=maxZoom()-.01;
@@ -1708,35 +1713,116 @@ function render(){
 }
 function cancel(){cancelAnimationFrame(anim);anim=0}
 function move(x,y,k,animate=true){
- cancel();clearHover();let x0=cx,y0=cy,k0=scale;
+ cancel();clearHover();panAim=null;let x0=cx,y0=cy,k0=scale;
  let start=performance.now(),dur=animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?530:0;
  function step(t){let a=dur?clamp((t-start)/dur,0,1):1;a=a*a*(3-2*a);cx=x0+(x-x0)*a;cy=y0+(y-y0)*a;scale=k0+(k-k0)*a;render();if(a<1)anim=requestAnimationFrame(step);else anim=0}
  step(start)
 }
 const maxZoom=()=>max(14,10/base);
+// Build the convex outline once, including the projects on the ground.
+const outline=(()=>{
+ const points=works.concat(fruits).sort((a,b)=>a.x-b.x||a.y-b.y);
+ function half(list){
+  const edge=[];
+  for(const p of list){
+   while(edge.length>1){
+    const a=edge.at(-2),b=edge.at(-1);
+    if((b.x-a.x)*(p.y-a.y)>(b.y-a.y)*(p.x-a.x))break;
+    edge.pop()
+   }
+   edge.push(p)
+  }
+  edge.pop();return edge
+ }
+ return half(points).concat(half(points.reverse()))
+})();
+// Slide along the nearest edge when a diagonal drag reaches an empty corner.
+function onTree(u,v){
+ let best=Infinity,x=u,y=v;
+ for(let i=0;i<outline.length;i++){
+  const a=outline[i],b=outline[(i+1)%outline.length],dx=b.x-a.x,dy=b.y-a.y;
+  if(dx*(v-a.y)>=dy*(u-a.x))continue;
+  const t=clamp(((u-a.x)*dx+(v-a.y)*dy)/(dx*dx+dy*dy),0,1);
+  const px=a.x+t*dx,py=a.y+t*dy,d=(u-px)**2+(v-py)**2;
+  if(d<best){best=d;x=px;y=py}
+ }
+ return [x,y]
+}
+function viewCentre(ground=false){
+ const right=small||panel.hidden?0:panel.getBoundingClientRect().right;
+ return [(ww+right)/2,ground?hh*(small?.40:.72):small&&!panel.hidden?hh*.285:hh*.51]
+}
+// At very high magnification even a gap inside the outline can fill a phone.
+// Keep a flower, fruit or piece of wood in the middle two thirds of the view.
+const landmarks=works.concat(fruits).map(o=>[o.x,o.y,0]);
+for(const path of paths)for(let i=0;i<path.steps.length;i+=3)landmarks.push(path.steps[i]);
+function keepDetail(u,v,rx,ry){
+ if(min(rx,ry)>86)return [u,v];
+ let best=Infinity,x=u,y=v;
+ for(const [a,b,width=0] of landmarks){
+  const dx=u-a,dy=v-b,r=width*.3;
+  const d=(dx/(rx+r))**2+(dy/(ry+r))**2;
+  if(d<=1)return [u,v];
+  if(d<best){const t=1/Math.sqrt(d);best=d;x=a+dx*t;y=b+dy*t}
+ }
+ return [x,y]
+}
+let panAim=null;
+function boundedView(x,y,k,dragging=false){
+ const s=base*k;
+ // Keep the tree in its overview slot, then open up the pan range with zoom.
+ if(!mode){
+  const t=clamp((k-overviewZoom)/.33,0,1);
+  const limit=(value,home,room,size)=>{
+   const mid=home+(room/2-home)*t;
+   const margin=min(room*.18,max(68,room*.10));
+   const range=max(min(room*.06,abs(room-size)/2),(size-room)/2+margin);
+   const slack=min(16,room*.014)*(1-t)+range*t;
+   return clamp(value,mid-slack,mid+slack)
+  };
+  x=limit(x,baseX,ww,W*s);y=limit(y,baseY,hh,H*s)
+  if(k<=overviewZoom)return [x,y];
+ }
+ // For an open card keep the point beside (or above) it on the tree.
+ const [tx,ty]=mode?viewCentre(selected?.ground):[ww/2,hh/2];
+ let [u,v]=onTree(W/2+(tx-x)/s,H/2+(ty-y)/s);
+ // Keep the unadjusted drag position so a swipe can cross an empty gap.
+ if(dragging)panAim=[tx-(u-W/2)*s,ty-(v-H/2)*s];
+ [u,v]=keepDetail(u,v,(ww-tx)*.65/s,(mode&&small?hh*.14:hh*.32)/s);
+ return [tx-(u-W/2)*s,ty-(v-H/2)*s]
+}
+function pan(dx,dy){
+ const [x,y]=panAim||[cx,cy];
+ [cx,cy]=boundedView(x+dx,y+dy,scale,true);render()
+}
 function zoom(x,y,k,animate=false){
- k=clamp(k,.7,maxZoom());if(k>1.15)quiet();
+ k=clamp(k,.7,maxZoom());
  if(['node','question','fruit','trunk'].includes(mode))closePanel(false);
- move(x+(cx-x)*k/scale,y+(cy-y)*k/scale,k,animate)
+ if(!mode&&k<=overviewZoom)return move(baseX,baseY,k,animate);
+ const [a,b]=boundedView(x+(cx-x)*k/scale,y+(cy-y)*k/scale,k);
+ move(a,b,k,animate)
 }
 function focusObj(o,k,animate=true){
- let p=panel.hidden?0:panel.getBoundingClientRect().right,tx=small?ww*.5:(ww+p)*.5,ty=small&&!panel.hidden?hh*.285:hh*.51;
- if(o.ground)ty=hh*(small?.40:.72);
+ const [tx,ty]=viewCentre(o.ground);
  let x=tx-(o.x-W/2)*base*k,y=ty-(o.y-H/2)*base*k;
  move(x,y,k,animate)
 }
-function quiet(v=true){land.classList.toggle('quiet',v)}
+function dismissGuide(){guideDismissed=true;render()}
 function closePanel(refresh=true){
+ panAim=null;
  panel.hidden=true;land.classList.remove('reading');selected=detail=null;mode='';clearHover();
- if(refresh)render()
+ if(refresh){
+  const [x,y]=scale<=overviewZoom?[baseX,baseY]:boundedView(cx,cy,scale);
+  if(abs(x-cx)+abs(y-cy)>.01)move(x,y,scale);else render()
+ }
 }
-function home(restore=false){
- closePanel(false);quiet(!restore);dragOffset=false;move(baseX,baseY,1)
+function home(){
+ closePanel(false);guideDismissed=false;move(baseX,baseY,1)
 }
 function openPanel(key,s){
- clearHover();
+ clearHover();panAim=null;
  if(panel.hidden)returnFocus=document.activeElement;
- quiet();mode=key;panel.hidden=false;land.classList.add('reading');
+ mode=key;panel.hidden=false;land.classList.add('reading');
  inside.innerHTML=s;panel.scrollTop=0;
  let h=inside.querySelector('h2');if(h){h.tabIndex=-1;h.focus({preventScroll:true})}
  render()
@@ -1912,8 +1998,8 @@ el('pinButton').onclick=()=>mode==='pins'?closePanel():showPins();el('indexButto
 el('flowers').onclick=()=>showIndex('questions');el('ripened').onclick=()=>showIndex('projects');el('ripening').onclick=()=>showIndex('projects','green');
 el('fallen').onclick=()=>showIndex('projects','ground');
 el('shut').onclick=()=>{closePanel();if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true})};
-el('dismiss').onclick=()=>quiet();el('guideButton').onclick=()=>home(true);el('start').onclick=()=>{searchActive=false;showWork(works[Math.floor(Math.random()*works.length)])};
-el('back').onclick=()=>home(true);el('home').onclick=()=>home(false);
+el('dismiss').onclick=dismissGuide;el('guideButton').onclick=home;el('start').onclick=()=>{searchActive=false;showWork(works[Math.floor(Math.random()*works.length)])};
+el('back').onclick=el('home').onclick=home;
 el('zoomIn').onclick=()=>zoom(ww*.5,hh*.5,scale*1.48,true);el('zoomOut').onclick=()=>zoom(ww*.5,hh*.5,scale/1.48,true);
 // Small native cursors. The hotspot is at the bee's head or the squirrel's
 // nose so the flower or fruit stays visible. No element follows the pointer.
@@ -2075,10 +2161,10 @@ for(let ev of ['pointermove','focusin'])inside.addEventListener(ev,e=>{
  if(node)paintPath(node);else paintPath(null)
 });
 inside.addEventListener('pointerleave',clearHover);inside.addEventListener('focusout',clearHover);
-let pointers=new Map(),moved=false,sx,sy,ox,oy,prevD=0;
+let pointers=new Map(),moved=false,sx,sy,prevD=0;
 stage.addEventListener('pointerdown',e=>{
  if(e.button!==0)return;cancel();clearHover();
- if(!pointers.size){moved=false;sx=e.clientX;sy=e.clientY;ox=cx;oy=cy}
+ if(!pointers.size){moved=false;sx=e.clientX;sy=e.clientY}
  pointers.set(e.pointerId,[e.clientX,e.clientY]);
  if(pointers.size===2){moved=true;let [[a,b],[c,d]]=[...pointers.values()];prevD=hypot(c-a,d-b)}
 });
@@ -2091,7 +2177,8 @@ stage.addEventListener('pointermove',e=>{
   }
   if(hypot(x-sx,y-sy)>5)moved=true;
   if(moved){
-   stage.setPointerCapture(e.pointerId);stage.classList.add('moving');quiet();dragOffset=true;cx=clamp(ox+x-sx,ww*.1-base*scale*800,ww*.9+base*scale*800);cy=clamp(oy+y-sy,hh*.1-base*scale*530,hh*.9+base*scale*530);render()
+   stage.setPointerCapture(e.pointerId);stage.classList.add('moving');
+   pan(x-sx,y-sy);sx=x;sy=y
   }
   return
  }
@@ -2102,7 +2189,7 @@ function endPointer(e){
  if(!pointers.has(e.pointerId))return;
  pointers.delete(e.pointerId);
  if(!pointers.size)stage.classList.remove('moving');
- if(pointers.size===1){[[sx,sy]]=[...pointers.values()];ox=cx;oy=cy}
+ if(pointers.size===1)[[sx,sy]]=[...pointers.values()];
 }
 window.addEventListener('pointerup',endPointer);window.addEventListener('pointercancel',endPointer);
 stage.addEventListener('pointerleave',e=>{clearHover();if(e.buttons===0)endPointer(e)});
@@ -2110,12 +2197,12 @@ stage.addEventListener('click',e=>{if(moved&&e.detail){e.stopPropagation();e.pre
 stage.addEventListener('wheel',e=>{e.preventDefault();zoom(e.clientX,e.clientY,scale*Math.exp(-clamp(e.deltaY*(e.deltaMode===1?20:1),-300,300)*.0021))},{passive:false});
 document.addEventListener('keydown',e=>{
  if(copyHelp.open)return;
- if(e.key==='Escape'){if(mode)el('shut').click();else if(!land.classList.contains('quiet'))quiet();else home();return}
+ if(e.key==='Escape'){if(mode)el('shut').click();else if(!land.classList.contains('quiet'))dismissGuide();else home();return}
  if(e.target.tagName==='INPUT')return;
  if(e.key==='+'||e.key==='=')el('zoomIn').click();
  if(e.key==='-')el('zoomOut').click();
  if(e.key==='0')home();
- if(e.target===stage&&e.key.startsWith('Arrow')){e.preventDefault();dragOffset=true;quiet();move(cx+(e.key==='ArrowLeft'?74:e.key==='ArrowRight'?-74:0),cy+(e.key==='ArrowUp'?74:e.key==='ArrowDown'?-74:0),scale,false)}
+ if(e.target===stage&&e.key.startsWith('Arrow')){e.preventDefault();cancel();clearHover();pan(e.key==='ArrowLeft'?74:e.key==='ArrowRight'?-74:0,e.key==='ArrowUp'?74:e.key==='ArrowDown'?-74:0)}
 });
 window.addEventListener('resize',()=>{cancel();layout();if(detail)frame(detail,false)});
 layout(true);
