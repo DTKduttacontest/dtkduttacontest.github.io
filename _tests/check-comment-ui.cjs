@@ -23,7 +23,7 @@ const fixture = (key, rev, status, comment, is_public, mine) =>
 async function run(browser, mobile) {
   const viewport = mobile ? {width:375, height:812} : {width:1440, height:900};
   const context = await browser.newContext({viewport, isMobile:mobile, hasTouch:mobile, reducedMotion:'reduce',serviceWorkers:'block'});
-  const errors = [], events = [], writes = [];
+  const errors = [], events = [], writes = [], commentReads = [];
   const current = key => events.find(e=>e.key===key);
   await context.route('**/*', async route=>{
     const req = route.request(), url = new URL(req.url());
@@ -42,7 +42,9 @@ async function run(browser, mobile) {
       })));
     }
     if (name==='flower_comments') {
-      return json(events.filter(e=>e.key===args.p_key && e.is_public && e.comment)
+      commentReads.push(args.p_key);
+      if(current(args.p_key)?.status==='rejected') return json([]);
+      return json(events.filter(e=>e.key===args.p_key && e.status!=='rejected' && e.is_public && e.comment)
         .map(({reviewer,comment,at,edited_at})=>({reviewer,comment,at,edited_at})));
     }
     if (req.headers().authorization!=='Bearer fixture') {
@@ -95,7 +97,11 @@ async function run(browser, mobile) {
     assert.equal(await share.isChecked(),false);
     await box.fill(note);
     await click('#publicNote');
+    await click('[data-act="choice-rejected"]');
+    assert.equal(await share.isVisible(),false,'A rejection cannot publish a comment');
     await click('[data-act="choice-accepted"]');
+    assert.equal(await share.isVisible(),true);
+    assert.equal(await share.isChecked(),true,'Switching back to Accept preserves the original choice');
     await fits();
     await click('#sendReview');
     await waitSaved(1,1);
@@ -154,6 +160,22 @@ async function run(browser, mobile) {
     assert.equal(events.filter(e=>e.key===key).length,3);
     assert.equal(current(key).status,'rejected');
     assert.equal(await page.evaluate(k=>decisions.get(k).status,key),'rejected');
+    // Exercise both write paths with an older acceptance already marked public.
+    await box.fill('This rejection is just for mentors');
+    await click('#publicNote');
+    await click('[data-act="choice-rejected"]');
+    assert.equal(await share.isVisible(),false);
+    await click('#sendReview');
+    await waitSaved(4,1);
+    assert.equal(writes.at(-1).args.p_public,false);
+    await history();
+    await click('[data-edit-comment="4"]');
+    assert.equal(await share.isVisible(),false);
+    await box.fill('A revised rejection note');
+    await click('#sendReview');
+    await waitSaved(4,2);
+    assert.equal(writes.at(-1).args.p_public,false);
+    assert.equal(current(key).comment,'A revised rejection note');
 
     const [live,quiet] = await page.evaluate(keys=>works.filter(w=>!keys.includes(w.key)).slice(0,2).map(w=>w.key),[key,unrelated]);
     events.push(fixture(live,1,'accepted',note,true,false),fixture(quiet,1,'accepted',other,false,false));
@@ -178,15 +200,49 @@ async function run(browser, mobile) {
       await fits();
     }
     await checkPublished();
+    await click('#savePin');
+    assert(await page.evaluate(()=>{
+      const bee=beeSeats.find(b=>b.w.id===selected.id);
+      if(!bee)return false;
+      const {angle,size,x,y}=bee,r=size*.39;
+      return beeAt(x+r*cos(angle),y+r*sin(angle))===selected
+    }),'A pinned flower has a bee and clicking its body reaches that flower');
+    await click('#savePin');
+    assert.equal(await page.evaluate(()=>beeSeats.length),0);
+    assert(await page.evaluate(()=>hanging.length===11&&hanging.every(f=>f.stalk[0][2].getTotalLength()>0)));
+
     const empty = page.waitForResponse(r=>r.url().endsWith('/flower_comments') && r.request().postDataJSON().p_key===quiet);
     await page.evaluate(k=>openWork(works.find(w=>w.key===k)),quiet);
     await (await empty).finished();
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     assert.equal(await get('#inside .publicNotes:visible').count(),0,'No heading for an empty list of public notes');
     await page.evaluate(k=>inspectGround(groundByKey.get(k)),key);
-    await checkPublished();
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.equal((await get('#inside').textContent()).trim(),'A mentor has set this question aside.');
+    assert.equal(await get('#inside .commentSlot,#inside .publicNotes,#reviewForm').count(),0);
+    assert(!commentReads.includes(key),'Visitor view must never fetch notes for a fallen flower');
+    assert(await page.evaluate(()=>visit&&visit.airY===visit.y&&!catCanvas.hidden),'The cat rests when motion is reduced');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.waitForFunction(()=>!visit);
+    assert(await page.evaluate(()=>{
+      const b=drifts.find(d=>d===selected);
+      if(!b)return false;
+      const [x,y]=xy(b.x,b.y);
+      sniffNear(x+4,y,null);
+      if(!visit)return false;
+      cancelAnimationFrame(catFrame);
+      const at=t=>{visit.last=0;drawVisit(visit.start+t);cancelAnimationFrame(catFrame)};
+      at(3500);
+      const up=visit.airY<y-20&&target(visit.airX,visit.airY)===b;
+      at(5610);
+      const rested=visit.airY===y;
+      leaveGround();at(6500);
+      return up&&rested&&!visit&&catCanvas.hidden
+    }),'Sniff lifts the same flower, which still opens and drops back into place');
+
+    await fits();
     assert.deepEqual(errors,[]);
-    console.log('PASS',viewport.width,'px. Opt-in, private default, author-only edits, cancellation, decision integrity, public and fallen notes, trunk and title.');
+    console.log('PASS',viewport.width,'px. Opt-in, private default, author-only edits, cancellation, decision integrity, public notes, private fallen flowers, trunk and title.');
   } finally {await context.close();}
 }
 

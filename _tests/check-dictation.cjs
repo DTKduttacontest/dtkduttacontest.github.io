@@ -18,7 +18,7 @@ function simulate(opts={}){
  const elements={},recList=[],events={},timers=new Map();
  let focused;
  function el(id){return elements[id]??={
-  id,value:'',hidden:id==='voiceBox',maxLength:2000,isConnected:true,textContent:'',
+  id,parentElement:{},value:'',hidden:id==='voiceBox',maxLength:2000,isConnected:true,textContent:'',
   classList:{toggle(){},remove(){}},setAttribute(k,v){this[k]=v},querySelector(){return el('label')},
   querySelectorAll(){return []},focus(){focused=id},setSelectionRange(a,b){this.range=[a,b]},
   scrollIntoView(){},dispatchEvent(ev){assert.equal(ev.type,'input');this.oninput()}

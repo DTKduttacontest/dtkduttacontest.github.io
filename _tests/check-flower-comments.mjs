@@ -1,12 +1,12 @@
 // In-memory PostgreSQL only. Install @electric-sql/pglite@0.6.3 beside this script.
-// node check-flower-comments.mjs <portal.sql> <flower-reviews.sql> <reading-list.sql> <visibility.sql>
+// node check-flower-comments.mjs <portal.sql> <flower-reviews.sql> <reading-list.sql> <visibility.sql> <fallen.sql>
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 
-assert.equal(process.argv.length, 6, 'Pass the four SQL files in migration order.');
-const [portal, flowers, readingList, visibility] = await Promise.all(
+assert.equal(process.argv.length, 7, 'Pass the five SQL files in migration order.');
+const [portal, flowers, readingList, visibility, fallenPrivacy] = await Promise.all(
   process.argv.slice(2).map(path => readFile(path, 'utf8'))
 );
 const db = new PGlite({ extensions: { pgcrypto } });
@@ -54,18 +54,32 @@ try {
     ('${id(7)}','Admin','admin',now());
     insert into public.profiles(id,display_name,role,school,class_level,section)
     values ('${id(5)}','Pupil','student','Don Bosco Bhagalpur',8,'A');`);
-  const [{ flower_key: key }, { flower_key: second }, { flower_key: third }] = (await db.query(
-    'select flower_key from private.flower_catalogue where active except select flower_key from private.flower_review_events order by 1 limit 3'
+  const [{ flower_key: key }, { flower_key: second }, { flower_key: third }, { flower_key: prior }] = (await db.query(
+    'select flower_key from private.flower_catalogue where active except select flower_key from private.flower_review_events order by 1 limit 4'
   )).rows;
   const imported = (await statuses())[0].key;
   await as(1);
   const old = await legacy(key);
-  const before = await statuses();
   await db.exec('reset role');
   await db.exec(visibility);
+  // A previous client could publish a rejection. No part of it should be
+  // visible to visitors after the upgrade, even after a later reopening.
+  await as(2);
+  const priorApproval = await save(prior, 'accepted', 'Earlier public comment', 0, true);
+  await save(prior, 'rejected', 'Older public rejection note', 1, true);
+  const before = await statuses();
+  await db.exec('reset role');
+  await db.exec(fallenPrivacy);
   await db.exec('begin');
   await as(0);
   assert.deepEqual(await statuses(), before);
+  assert.deepEqual(await notes(prior), []);
+  await as(1);
+  assert.equal((await onlyFor(prior))[0].comment, 'Older public rejection note');
+  assert.equal((await onlyFor(prior))[0].is_public, false);
+  await save(prior, 'pending', '', 2, false);
+  await as(0);
+  assert.deepEqual(await notes(prior), [project(priorApproval)]);
   assert.deepEqual(await notes(key), []);
   assert.deepEqual(await notes(imported), []);
   for (const n of [0, 3, 4, 5, 6, 7]) {
@@ -103,14 +117,14 @@ try {
   await denied(() => save(key, 'rejected', 'Outdated decision', 0, true), 'PT409');
   const fallen = await save(key, 'rejected', 'Look for another source.', 1, true);
   assert.deepEqual(fallen, { key, status: 'rejected', rev: 2, reviewer: 'Same Name', at: fallen.at,
-    comment: 'Look for another source.', origin: 'mentor', mine: true, is_public: true, version: 1, edited_at: null });
+    comment: 'Look for another source.', origin: 'mentor', mine: true, is_public: false, version: 1, edited_at: null });
   assert(Number.isFinite(Date.parse(fallen.at)));
   const afterDecision = await statuses();
   assert.deepEqual(afterDecision.find(row => row.key === key),
     { key, status: 'rejected', reviewer: null, at: null, rev: 2, origin: 'mentor' });
   for (const n of [0, 1, 5]) {
     await as(n);
-    assert.deepEqual(await notes(key), [project(fallen)]);
+    assert.deepEqual(await notes(key), []);
     assert.deepEqual(await notes(second), []);
     assert.deepEqual(await notes(imported), []);
   }
@@ -127,14 +141,14 @@ try {
   assert.deepEqual(await statuses(), afterDecision);
   assert.deepEqual(await onlyFor(key), [{ ...fallen, mine: false }, updated]);
   await as(0);
-  assert.deepEqual(await notes(key), [project(fallen), project(updated)]);
+  assert.deepEqual(await notes(key), [], 'The latest rejection must suppress even an earlier shared comment.');
   await as(1);
   const hidden = await edit(key, 1, 'Discuss privately', false, 2);
   assert.equal(hidden.version, 3);
   assert.equal(hidden.is_public, false);
   assert.deepEqual(await onlyFor(key), [{ ...fallen, mine: false }, hidden]);
   await as(0);
-  assert.deepEqual(await notes(key), [project(fallen)]);
+  assert.deepEqual(await notes(key), []);
   assert.deepEqual(await statuses(), afterDecision);
   await db.exec('reset role');
   assert.deepEqual((await db.query(`select mentor_comment, comment_public from private.flower_comment_history
@@ -142,19 +156,30 @@ try {
     { mentor_comment: old.comment, comment_public: false },
     { mentor_comment: updated.comment, comment_public: true }
   ]);
-  console.log('PASS: author-only edits, independent conflicts, unchanged decisions, explicit sharing on fallen flowers, retraction and private edit history.');
+  console.log('PASS: author-only edits, independent conflicts, unchanged decisions, hidden fallen notes, retraction and private edit history.');
 
   await as(1);
   const reopened = await save(key, 'pending', '  \t\n ', 2, true);
   assert.equal(reopened.is_public, false);
   assert.equal((await statuses()).some(row => row.key === key), false);
-  assert.deepEqual(await notes(key), [project(fallen)]);
+  assert.deepEqual(await notes(key), []);
+  await as(2);
+  const rejectedEdit = await edit(key, 2, 'Updated rejection note', true);
+  assert.equal(rejectedEdit.is_public, false, 'A rejection note must stay private after editing.');
+  assert.equal((await onlyFor(key))[1].comment, 'Updated rejection note');
+  await as(0);
+  assert.deepEqual(await notes(key), []);
+  await as(1);
   assert.equal((await save(third, 'accepted', 'No affirmative consent', 0, null)).is_public, false);
   assert.deepEqual(await notes(third), []);
   const full = await edit(third, 1, 'अ'.repeat(2000), true);
   assert.deepEqual(await notes(third), [project(full)]);
   assert.equal((await edit(third, 1, '', true, full.version)).is_public, false);
   assert.deepEqual(await notes(third), []);
+  await as(2);
+  const active = await save(key, 'accepted', 'Share only this one', 3, true);
+  await as(0);
+  assert.deepEqual(await notes(key), [project(active)]);
   await db.exec(`reset role; update public.profiles set approved_at=null where id='${id(2)}';`);
   await as(2);
   await denied(() => edit(key, 2, 'No longer authorized', true));

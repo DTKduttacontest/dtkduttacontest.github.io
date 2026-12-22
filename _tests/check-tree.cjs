@@ -15,10 +15,12 @@ part('const row=(act','function projectList()')+part('const publicationId=','fun
 part('const fold=s','function showIndex(')+
 part('const mentorProfiles=','// A quiet game of hide-and-seek')+
 part('let backend=null','let voice=null')+part('function applyCard','async function refreshReviews')+
-part('let drifts=[]','const fallenDiameter=');
+part('let drifts=[]','const fallenDiameter=')+part('function inspectGround(','function landFlower(');
 const extra=part('const readingList=','function graft(');
 const header="const PREVIEW="+preview+";let captured,mode='',selected,detail,searchActive=false,pins=[],examples=false; const openPanel=(k,text)=>{mode=k;captured=text},paperContact=()=>'',frame=()=>{},exampleOnly=()=>false; ";
 const run=header+extra+code+ `
+const small=false,focusObj=()=>{},endVisit=()=>{},visitAfterZoom=()=>{};
+assert.equal(works.length,1000);
 {
  for(const z of readingList){z.t=byName(z.site);z.type=z.kind;z.kind='flower';z.parent=z.t;z.g=z.t.g;works.push(z)}
 }
@@ -31,10 +33,12 @@ for (const person of mentorProfiles.filter(p=>p.reflection)) {
 assert.equal(new Set(Object.values(flowerKeys)).size,works.length);
 assert.equal(readingList.length,34);
 assert(!/Another leaf|Follow an ant|lilac|Watch it fall/i.test(html));
+assert(!/An idea for Bhagalpur|w\\.idea\\b/i.test(html),'Remove local prompts from both cards and search');
 assert(html.includes('Yellow · reviewed'));
 const malicious='<script>sample</script>';
 function bindReview(){};function home(){captured=null}
 for(const [i,w] of works.entries()){
+ assert(!('idea' in w),'The public data must omit the local prompt');
  w.key=flowerKeys[w.id];assert.match(w.key,/^TOI-[0-9]{4,}-[a-f0-9]{16}$/);
  w.x=40+1520*(i/works.length);
  w.src='pink';
@@ -43,7 +47,7 @@ for(const [i,w] of works.entries()){
  if(w.row){
    setHistory([{key:w.key,status:'accepted',origin:'reading_list',rev:1}]);showWork(w,false);
    assert(isReviewed(w));assert(captured.includes('Reviewed · DTK Dutta Contest reading list'));assert(!captured.includes('undefined'));
-   assert(captured.includes(esc(w.idea))&&captured.includes(esc(w.method)));
+   assert(w.method && captured.includes(esc(w.method)));
  }
  const e={key:w.key,status:'accepted',reviewer:'A test mentor',comment:malicious,rev:1,at:'2026-12-20'};
  setHistory([e]);showWork(w,false);assert(captured.includes('Reviewed by A test mentor')&&!captured.includes('sample</script>'));
@@ -55,7 +59,11 @@ for(const [i,w] of works.entries()){
 for(const n of [1,15,100,works.length]){
  setHistory(works.slice(0,n).map(w=>({key:w.key,status:'rejected',rev:1})));
  placeFallen();assert.equal(groundByKey.size,n);assert.equal(publicWorks().length,works.length-n);
- for(const b of drifts)assert(fallen.every(f=>Math.hypot(b.x-f.x,b.y-f.y)>=61));
+ for(const b of drifts){
+   assert(fallen.every(f=>Math.hypot(b.x-f.x,b.y-f.y)>=61));
+   inspectGround(b);
+   assert.equal(captured.replace(/<[^>]*>/g,'').trim(),'A mentor has set this question aside.');
+ }
 }
 setHistory([]);placeFallen();assert.equal(drifts.length,0);
 console.log('Passed for '+works.length+' flowers, '+mentorProfiles.length+' portraits, review gates, private comments, landing groups and fruit clearance.');

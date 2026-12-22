@@ -114,7 +114,7 @@ have different permissions. Student, pending and admin-only profiles cannot
 review flowers.
 
 On a new installation apply the portal schema and the flower review,
-reading-list and comment visibility migrations in version order. Visitors
+reading-list, comment visibility and fallen flower migrations in version order. Visitors
 read the `flower_statuses` projection and request `flower_comments` for the
 selected flower. Neither returns private notes. Keep the schemas `private` and `flower_access`
 outside the exposed API schemas. The contest reading list starts with 34
@@ -123,15 +123,15 @@ history shows the import date. A later mentor review supersedes the prior
 decision. The other 1,000 questions start unreviewed.
 
 - Pink marks questions awaiting review. Yellow marks approved questions.
-- A rejected flower lands on the ground. Visitors see only comments that
-  authors explicitly made public. The question itself stays closed. The published research metadata is
+- A rejected flower lands on the ground. Visitors see only a short message.
+  The question and comments stay hidden. Rejection notes are always private. The published research metadata is
   still in the static HTML. Keep confidential material out of the HTML.
 - A mentor can reopen the question from the Rejected list. The earlier
   decisions remain in the review history. If two people submit decisions at
   once, the second mentor needs to review the change and choose again.
 - Each new review defaults to a private comment. Sharing publishes the
-  comment with the author’s display name and date, including on fallen
-  flowers. My comments lists flowers with a comment by the signed-in mentor.
+  comment with the author’s display name and date, while the flower is on the tree.
+  Reopening restores earlier shared notes from non-rejection reviews. My comments lists flowers with a comment by the signed-in mentor.
   Edit a comment in Review history to change its text or visibility without
   changing the decision. Superseded text stays in a private audit table.
   Comments on student workbooks remain separate.
@@ -143,7 +143,9 @@ To add or change questions, update the HTML and add a migration for their
 catalogue keys. Keep the original numeric ID. Use a new key when content
 changes so the revised question starts pink. The suffix is the first 16 hex
 digits of SHA-256 over UTF-8 compact JSON for the ordered array of DOI or
-source URL, title, question, synopsis, local idea, author, year and journal.
+source URL, title, question, synopsis, author, year and journal. Preserve the
+existing 1,034 keys. Those used an additional local suggestion after the
+synopsis. Removing that optional field does not change a question's identity.
 Retire superseded keys by setting their catalogue entry inactive.
 
 From the repository root, run `node _tests/check-tree.cjs`,
@@ -151,4 +153,4 @@ From the repository root, run `node _tests/check-tree.cjs`,
 The isolated database test in `_tests/check-flower-db.mjs` uses PGlite and
 requires the three SQL file paths above. It creates no real accounts.
 
-Run `_tests/check-flower-comments.mjs` with the same three SQL paths and the comment migration as the fourth. The UI test in `_tests/check-comment-ui.cjs` runs locally with Playwright and mocked data.
+Run `_tests/check-flower-comments.mjs` with the same three SQL paths followed by the visibility and fallen flower migrations. The UI test in `_tests/check-comment-ui.cjs` runs locally with Playwright and mocked data.
