@@ -109,25 +109,32 @@ viewing permissions, and workbook replacement.
 
 The portal's approved mentor dashboard includes **Flower reviews**. The link opens
 `/tree-of-inquiry/?review=1` in the existing portal session. Only an approved
-mentor can open notes or save a decision. Submission review and flower review
+mentor can open private notes or save a decision. Submission review and flower review
 have different permissions. Student, pending and admin-only profiles cannot
 review flowers.
 
-Apply the portal schema, flower review migration and reading-list migration in
-version order on a new installation. The public tree uses only the
-`flower_statuses` projection. Keep the schemas `private` and `flower_access`
+On a new installation apply the portal schema and the flower review,
+reading-list and comment visibility migrations in version order. Visitors
+read the `flower_statuses` projection and request `flower_comments` for the
+selected flower. Neither returns private notes. Keep the schemas `private` and `flower_access`
 outside the exposed API schemas. The contest reading list starts with 34
 accepted flowers and no individual reviewer or claimed review date. Their
 history shows the import date. A later mentor review supersedes the prior
 decision. The other 1,000 questions start unreviewed.
 
 - Pink marks questions awaiting review. Yellow marks approved questions.
-- A rejected flower lands on the ground. Visitors cannot open its question or
-  read its review through the interface. The published research metadata is
+- A rejected flower lands on the ground. Visitors see only comments that
+  authors explicitly made public. The question itself stays closed. The published research metadata is
   still in the static HTML. Keep confidential material out of the HTML.
 - A mentor can reopen the question from the Rejected list. The earlier
   decisions remain in the review history. If two people submit decisions at
   once, the second mentor needs to review the change and choose again.
+- Each new review defaults to a private comment. Sharing publishes the
+  comment with the author’s display name and date, including on fallen
+  flowers. My comments lists flowers with a comment by the signed-in mentor.
+  Edit a comment in Review history to change its text or visibility without
+  changing the decision. Superseded text stays in a private audit table.
+  Comments on student workbooks remain separate.
 - Browser dictation can use a remote speech service. Keep student details out
   of notes. A mentor can type or use device dictation when the browser cannot
   access speech recognition.
@@ -143,3 +150,5 @@ From the repository root, run `node _tests/check-tree.cjs`,
 `node _tests/check-dictation.cjs` and `node _tests/check-adapter.cjs`.
 The isolated database test in `_tests/check-flower-db.mjs` uses PGlite and
 requires the three SQL file paths above. It creates no real accounts.
+
+Run `_tests/check-flower-comments.mjs` with the same three SQL paths and the comment migration as the fourth. The UI test in `_tests/check-comment-ui.cjs` runs locally with Playwright and mocked data.

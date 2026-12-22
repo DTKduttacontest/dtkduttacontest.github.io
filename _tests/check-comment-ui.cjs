@@ -1,0 +1,197 @@
+'use strict';
+// Run with Playwright and Chromium installed. CHROMIUM_PATH overrides the bundled browser.
+// Every request is intercepted, including the Auth library. No live accounts or database.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const root = 'https://tree.invalid';
+const localTree = __dirname + '/../tree-of-inquiry/index.html';
+const testClient = `export function createClient(){
+  const user={id:'fake'},session={user,access_token:'fixture'};
+  return {
+    auth:{getUser:async()=>({data:{user}}),getSession:async()=>({data:{session}}),onAuthStateChange(){}},
+    from(){return {select(){return this},eq(){return this},maybeSingle:async()=>({
+      data:{...user,display_name:'Test Mentor',role:'mentor',approved_at:'2026-12-21'}
+    })}}
+  }
+}`;
+const stamp = '2026-12-21T10:00:00Z';
+const note = 'Read the <em>evidence</em> & compare “before” and “after”. #earlydraft';
+const other = 'Confidential second opinion';
+const fixture = (key, rev, status, comment, is_public, mine) =>
+  ({key, rev, status, comment, is_public, mine, at:stamp, reviewer:'Test Mentor', origin:'mentor', version:1, edited_at:null});
+
+async function run(browser, mobile) {
+  const viewport = mobile ? {width:375, height:812} : {width:1440, height:900};
+  const context = await browser.newContext({viewport, isMobile:mobile, hasTouch:mobile, reducedMotion:'reduce',serviceWorkers:'block'});
+  const errors = [], events = [], writes = [];
+  const current = key => events.find(e=>e.key===key);
+  await context.route('**/*', async route=>{
+    const req = route.request(), url = new URL(req.url());
+    const js = body => route.fulfill({body, contentType:'application/javascript', headers:{'access-control-allow-origin':'*'}});
+    if (url.hostname==='esm.sh') return js(testClient);
+    if (url.origin!==root) return route.abort();
+    if (url.pathname==='/tree-of-inquiry/') return route.fulfill({path:localTree,contentType:'text/html'});
+    if (url.pathname==='/portal/portal-config.js') return js('export const PORTAL_CONFIG={supabaseUrl:"'+root+'",supabaseAnonKey:"sb_publishable_fixture"};');
+    if (!url.pathname.startsWith('/rest/v1/rpc/')) return route.abort();
+    const name = url.pathname.split('/').pop(), args = req.postDataJSON();
+    const json = data => route.fulfill({json:data});
+    if (name==='flower_statuses') {
+      return json(events.filter(e=>current(e.key)===e && e.status!=='pending').map(e=>({
+        key:e.key, status:e.status, rev:e.rev, origin:e.origin,
+        reviewer:e.status==='accepted'?e.reviewer:null, at:e.status==='accepted'?e.at:null
+      })));
+    }
+    if (name==='flower_comments') {
+      return json(events.filter(e=>e.key===args.p_key && e.is_public && e.comment)
+        .map(({reviewer,comment,at,edited_at})=>({reviewer,comment,at,edited_at})));
+    }
+    if (req.headers().authorization!=='Bearer fixture') {
+      errors.push('Unauthenticated private request '+name);
+      return route.fulfill({status:403,json:{code:'42501'}});
+    }
+    if (name==='flower_reviews') return json(events);
+    writes.push({name,args});
+    const {p_key:key,p_comment:comment,p_public:publish} = args;
+    if (name==='save_flower_review_v2' && args.p_expected===(current(key)?.rev||0)) {
+      events.unshift(fixture(key,args.p_expected+1,args.p_status,comment,publish,true));
+      return json(events[0]);
+    }
+    if (name==='edit_flower_comment') {
+      const e = events.find(x=>x.key===key && x.rev===args.p_rev && x.mine);
+      if (e && args.p_version===e.version) {
+        Object.assign(e,{comment,is_public:publish,version:e.version+1,edited_at:stamp});
+        return json(e);
+      }
+    }
+    errors.push('Unexpected request '+name);
+    return route.fulfill({status:409,json:{code:'PT409'}});
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  page.setDefaultNavigationTimeout(45000);
+  page.on('pageerror',e=>errors.push(e.message));
+  const get = sel => page.locator(sel);
+  const click = sel => mobile ? get(sel).tap() : get(sel).click();
+  const open = async staff => {
+    await page.goto(root+'/tree-of-inquiry/'+(staff?'?review=1':''));
+    await page.waitForSelector('#land:not([inert])');
+    assert.equal(await page.evaluate(()=>staffMode),staff);
+    assert.doesNotMatch(await get('#brand').textContent(), /Bhagalpur|India/i);
+  };
+  const fits = async () => assert(await get('#panel').evaluate(p=>p.scrollWidth<=p.clientWidth+1),'Panel overflows at '+viewport.width);
+  const history = async () => {
+    if (!await get('#reviewHistory').evaluate(el=>el.open)) await click('#reviewHistory > summary');
+  };
+  const waitSaved = async (rev, version) => {
+    await page.waitForFunction(([n,v])=>!saving && historyRows.some(e=>e.key===selected.key && e.rev===n && e.version===v),[rev,version]);
+    assert.deepEqual(errors,[]);
+  };
+  try {
+    await open(true);
+    const key = await get('#queueList .row').first().evaluate(b=>routeMap.get(b.dataset.act).key);
+    if (mobile) await get('#queueList .row').first().tap();
+    else await get('#queueList .row').first().click();
+    const box = get('#reviewNote'), share = get('#publicNote');
+    assert.equal(await share.isChecked(),false);
+    await box.fill(note);
+    await click('#publicNote');
+    await click('[data-act="choice-accepted"]');
+    await fits();
+    await click('#sendReview');
+    await waitSaved(1,1);
+    assert.deepEqual(writes[0],{name:'save_flower_review_v2',args:{p_key:key,p_expected:0,p_comment:note,p_status:'accepted',p_public:true}});
+    assert.equal(await share.isChecked(),false,'A new review must start private');
+    await box.fill('For the team only');
+    await click('[data-act="choice-accepted"]');
+    await click('#sendReview');
+    await waitSaved(2,1);
+    assert.equal(writes[1].args.p_public,false);
+
+    // Someone else with the SAME display name posts a later decision.
+    const unrelated = await page.evaluate(k=>works.findLast(w=>w.key!==k).key,key);
+    events.unshift(fixture(key,3,'rejected',other,false,false),fixture(unrelated,1,'rejected',other,false,false));
+    await click('#queueBtn');
+    await click('[data-act="refreshReviews"]');
+    await page.waitForFunction(k=>decisions.get(k)?.rev===3,key);
+    await click('[data-act="status-mine"]');
+    assert.equal(await get('#queueList .row').count(),1,'Filter by account, including notes on older decisions');
+    await get('#reviewSearch').fill('earlydraft');
+    assert.equal(await get('#queueList .row').count(),1,'Search includes my older notes on the same flower');
+    await get('#reviewSearch').fill('confidential second opinion');
+    assert.equal(await get('#queueList .row').count(),0,'My comments excludes another account’s notes');
+    await get('#reviewSearch').fill('');
+    await click('#queueList .row');
+    await history();
+    assert.equal(await get('[data-edit-comment="3"]').count(),0);
+    assert((await get('#reviewHistory').textContent()).includes(other));
+    await click('[data-edit-comment="1"]');
+    assert.equal(await box.inputValue(),note);
+    assert.equal(await share.isChecked(),true);
+    assert.equal((await get('#sendReview').innerText()).trim(),'Save changes');
+    assert.equal(await get('[data-act="choice-accepted"]').isVisible(),false);
+    assert.equal(await get('#sendReview').isDisabled(),true);
+    await box.fill('discard this');
+    await click('#cancelEdit');
+    assert.equal(writes.length,2);
+    await history();
+    await click('[data-edit-comment="1"]');
+    assert.equal(await box.inputValue(),note);
+    await click('#publicNote');
+    assert.equal(await get('#sendReview').isEnabled(),true,'Can change visibility without rewriting the note');
+    await box.fill('Retracted');
+    await click('#sendReview');
+    await waitSaved(1,2);
+    assert.deepEqual(writes[2],{name:'edit_flower_comment',args:{p_key:key,p_rev:1,p_version:1,p_public:false,p_comment:'Retracted'}});
+    assert.equal(await page.evaluate(k=>decisions.get(k).rev,key),3);
+    await history();
+    await click('[data-edit-comment="2"]');
+    assert.equal(await share.isChecked(),false);
+    await box.fill(note);
+    await click('#publicNote');
+    await fits();
+    await click('#sendReview');
+    await waitSaved(2,2);
+    assert.equal(events.filter(e=>e.key===key).length,3);
+    assert.equal(current(key).status,'rejected');
+    assert.equal(await page.evaluate(k=>decisions.get(k).status,key),'rejected');
+
+    const [live,quiet] = await page.evaluate(keys=>works.filter(w=>!keys.includes(w.key)).slice(0,2).map(w=>w.key),[key,unrelated]);
+    events.push(fixture(live,1,'accepted',note,true,false),fixture(quiet,1,'accepted',other,false,false));
+    await open(false);
+    const coords = await page.evaluate(()=>xy(817,808));
+    if (mobile) await page.touchscreen.tap(...coords);
+    else {
+      await page.mouse.move(...coords);
+      await page.waitForSelector('#tip:not([hidden])');
+      assert.equal(await get('#tip').textContent(),'Philosophy');
+      await page.mouse.click(...coords);
+    }
+    assert.equal(await get('#inside h2').textContent(),'Philosophy');
+    await page.evaluate(k=>openWork(works.find(w=>w.key===k)),live);
+    async function checkPublished() {
+      await get('#inside .publicNotes').first().waitFor();
+      const section = get('#inside .publicNotes').first();
+      assert((await section.textContent()).includes(note),'Comment must be escaped as plain text');
+      assert.equal(await section.locator('em').count(),0);
+      assert.doesNotMatch(await get('#inside').textContent(), /Retracted|Confidential second opinion|For the team only/);
+      assert.equal(await get('#reviewForm,[data-edit-comment]').count(),0);
+      await fits();
+    }
+    await checkPublished();
+    const empty = page.waitForResponse(r=>r.url().endsWith('/flower_comments') && r.request().postDataJSON().p_key===quiet);
+    await page.evaluate(k=>openWork(works.find(w=>w.key===k)),quiet);
+    await (await empty).finished();
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.equal(await get('#inside .publicNotes:visible').count(),0,'No heading for an empty list of public notes');
+    await page.evaluate(k=>inspectGround(groundByKey.get(k)),key);
+    await checkPublished();
+    assert.deepEqual(errors,[]);
+    console.log('PASS',viewport.width,'px. Opt-in, private default, author-only edits, cancellation, decision integrity, public and fallen notes, trunk and title.');
+  } finally {await context.close();}
+}
+
+(async()=>{
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try {for(const mobile of [false,true]) await run(browser,mobile);}
+  finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

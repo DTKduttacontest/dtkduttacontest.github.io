@@ -420,7 +420,7 @@ button svg,footer svg,.icon{width:20px;height:20px;fill:none;stroke:currentColor
 .mark:hover:after{transform:scale(1.08);border-color:white;box-shadow:0 0 0 1.2px #886639}
 .mark.lit{z-index:1}
 #brand{position:absolute;top:clamp(30px,6vh,76px);left:var(--pad);pointer-events:none;transition:opacity .25s}
-.byline,.location,.over{font:700 13px var(--sans);text-transform:uppercase;letter-spacing:.18em;display:flex;align-items:center;gap:10px}
+.byline,.over{font:700 13px var(--sans);text-transform:uppercase;letter-spacing:.18em;display:flex;align-items:center;gap:10px}
 .logoSpace{width:clamp(49px,min(5.2vw,7.4vh),82px);height:auto;aspect-ratio:1;display:block;flex:none}
 #brand .byline{gap:12px}
 @media(min-width:761px) and (min-height:581px) and (max-height:655px){
@@ -432,8 +432,6 @@ button svg,footer svg,.icon{width:20px;height:20px;fill:none;stroke:currentColor
 }
 h1{font:700 clamp(66px,min(7.1vw,11.65vh),124px)/.83 var(--serif);margin:.215em 0 .29em;letter-spacing:-.053em}
 h1 em{font-style:italic;font-size:.79em;letter-spacing:-.045em}
-.location{font-size:12px;color:#795636;letter-spacing:.245em}
-.location span{width:26px;border-top:1px solid #9f845f}
 #nav,#zoom,#back{display:flex;align-items:center;position:absolute;z-index:4;gap:10px}
 #nav{right:var(--pad);top:clamp(24px,4.55vh,58px)}
 #nav button,#zoom,#back{height:44px;background:#fffbeeeb;border:1px solid #9b987e;border-radius:24px;box-shadow:0 1px 2px #6540190e;font-size:16px}
@@ -544,7 +542,7 @@ body:after{opacity:.36}
 .mobile #brand .byline{gap:7px}
 .mobile .logoSpace{width:clamp(32px,9.7vw,48px)}
 .mobile h1{font-size:clamp(33px,9.5vw,61px);margin:9px 0 4px;line-height:1;letter-spacing:-.045em}
-.mobile h1 br{display:none}.mobile .location{display:none}
+.mobile h1 br{display:none}
 .mobile #nav{top:max(19px,env(safe-area-inset-top));right:15px;gap:6px}
 .mobile #nav button,.mobile #back{height:39px;font-size:14px;padding:0 12px}
 .mobile #nav #guideButton{width:37px;padding:0}
@@ -586,7 +584,7 @@ body:after{opacity:.36}
 @media(max-height:580px) and (orientation:landscape){
  #land #guide{bottom:15px;max-height:65vh;overflow:auto;top:auto;padding:14px;left:16px;width:234px;transform:none}
  #land #brand{left:16px;top:16px}
- #land h1{font-size:36px}#land #brand h1 br,#land #brand .location,#land #contact,#land #motion{display:none}
+ #land h1{font-size:36px}#land #brand h1 br,#land #contact,#land #motion{display:none}
  #land #panel{left:12px;top:66px;width:332px;bottom:auto;max-height:calc(100dvh - 74px);border-radius:6px}
  #land #zoom{bottom:12px}
 }
@@ -774,7 +772,30 @@ body:after{opacity:.36}
 .decisions button[data-act=choice-accepted][aria-pressed=true]{background:#785218}
 .decisions button[data-act=choice-rejected][aria-pressed=true]{background:#923f24}
 .pastEvent{border-top:1px solid #ded7c5;padding:10px 0;overflow-wrap:anywhere;font-size:15px}
-.pastEvent div{white-space:pre-wrap;line-height:1.45;margin-top:6px}
+.pastEvent .noteBody,.publicNotes .noteBody{white-space:pre-wrap;line-height:1.48;margin-top:5px;overflow-wrap:anywhere}
+.pastEvent .noteMeta,.publicNotes .noteMeta{font:400 14px/1.4 var(--sans);color:#666248}
+.noteMeta strong{color:var(--ink);font-weight:600}
+#inside .mineFilter{font:500 15px var(--sans);color:#35573c;border:1px solid #a8b19a;border-radius:18px;padding:7px 14px;margin:-1px 0 12px}
+#inside .mineFilter[aria-pressed=true]{background:#384b32;border-color:#384b32;color:#fff}
+#inside .shareRow{display:flex;align-items:flex-start;margin:12px 0 2px;cursor:pointer;gap:9px;line-height:1.4}
+.shareRow input{accent-color:#355135;width:18px;height:18px;margin:2px 0 0;flex:none}
+#inside .shareRow span{font-size:16px;color:#203d32;font-weight:500}
+#inside #audience{font-size:14px;padding:1px 0 5px 27px}
+#inside #audience.shared{color:#774214}
+#inside #reviewHistory{margin:10px 0 14px;border-bottom:1px solid var(--hair);scroll-margin:15px}
+#inside #reviewHistory summary{padding:9px 0;line-height:1.3}
+#inside #reviewHistory .inlineLink{margin:5px 0 0;min-height:30px}
+#inside #cancelEdit{margin-top:9px}
+#inside .pastEvent{scroll-margin-block:20px}
+#inside .pastEvent.editing{border-left:2px solid #61784a;padding-left:9px}
+#inside .publicNotes{border-top:1px solid var(--hair);margin:14px 0;padding-top:12px}
+#inside .publicNotes h3{margin:0 0 10px;font-size:23px}
+#inside .publicNotes article{border-left:2px solid #b28c41;margin:12px 0;padding:0 0 0 12px;overflow-wrap:anywhere}
+#inside .publicNotes .noteBody{font:400 16px/1.45 var(--text);color:#363c2d;margin:4px 0}
+#inside .commentError{font-size:14px}
+#inside .decision .editContext{font-size:15px;margin-bottom:9px}
+#inside .decision textarea{line-height:1.37}
+
 .portrait{display:flex;align-items:center;gap:18px;margin:20px 0 10px}
 .portrait img{width:clamp(76px,8.5vw,110px);aspect-ratio:1;object-fit:cover;outline:1px solid #ae9761;outline-offset:4px;border-radius:50%;flex:none}
 #inside .portrait h2{padding:0;margin:0 0 8px;font-size:clamp(26px,2.15vw,32px);overflow-wrap:anywhere}
@@ -883,7 +904,6 @@ body:after{opacity:.36}
 <header id="brand">
 <div class="byline"><span class="logoSpace" aria-hidden="true"></span><a href="https://dtkduttacontest.github.io/" title="Return to the contest website">DTK Dutta Contest</a></div>
 <h1>Tree <em>of</em><br> Inquiry</h1>
-<div class="location">Bhagalpur<span></span>India</div>
 </header>
 <nav id="nav">
 <button id="switchView" title="Back to the mentor portal" hidden><svg aria-hidden="true"><use href="#leaf"/></svg><span id="switchText"></span></button>
@@ -2148,9 +2168,10 @@ function showFruit(f){
   '<div class="fieldName projectReturn"><button data-act="'+(f.ground?'openProjects':f.project?'projects':'greenProjects')+'">All student projects</button></div>');
  focusObj(f,small?3.2:2.02)
 }
+const trunkTitle='Philosophy';
 function showTrunk(){
  selected=detail=null;
- openPanel('trunk',over('At the roots')+heading('Bhagalpur')+'<p>What can we learn by looking closely at our own city? Here, school students follow a question into a street, a workshop, a classroom or a riverbank.</p><p class="explain">Follow six main branches through '+forks.length+' smaller branches to '+fields.length+' topics. Flowers are questions to investigate. Fruits are student projects.</p>'+groves.map(nodeRow).join(''));focusObj({x:819,y:730},1.49)
+ openPanel('trunk',over('At the roots')+heading(trunkTitle)+'<p>How do we know what we think we know? If two neighbours remember the same street differently, what would count as evidence? Which voices might we be missing?</p><p class="explain">Follow six main branches through '+forks.length+' smaller branches to '+fields.length+' topics. Flowers are questions to investigate. Fruits are student projects.</p>'+groves.map(nodeRow).join(''));focusObj({x:819,y:730},1.49)
 }
 function sources(){
  return reviewExplanation()+'<h3>How we chose papers</h3><p>The original 1,000 questions each start with a published article. We looked for a question students could investigate locally and an abstract that explains what researchers studied and how. We used Crossref, OpenAlex and publisher or repository records.</p><p>These short accounts draw on abstracts. The question and the Bhagalpur idea are our interpretations. They may take the study in a new direction.</p><h3>Neighbourhood reading list</h3><p>Our earlier reading list contributed 34 questions about cities, neighbourhoods and everyday life. Each card identifies the text, abstract or other source used for the synopsis. These readings include articles, books and conference papers. The two screening checks below apply only to the original 1,000 articles.</p><button class="inlineLink" data-act="reading">Browse the reading list</button><h3>Two checks</h3><p><b>'+matched+' papers meet both.</b> The others are available for closer review. These checks say little about the quality of a particular method or argument.</p><p><b>Citations.</b> '+works.filter(w=>w.pct>=75).length+' papers reached the 75th percentile in OpenAlex for the same year, subfield and type of work. The percentile counts citations in the year of publication and the next three years. Recent papers have had less time. The separate citation total covers all years.</p><p><b>Journals.</b> '+works.filter(coreCheck).length+' papers appeared in a journal listed in CWTS Core and also in the Norwegian Register at level 1 or 2, or Finland’s Publication Forum at level 1, 2 or 3.</p><div class="smalltext">December 2026 pilot data. Journal lists and citations can change. See the OpenAlex notes on '+outLink('https://help.openalex.org/data/works/attributes/','citation measures')+' and '+outLink('https://help.openalex.org/data/sources/','journal lists')+'.</div><button class="primary" data-act="review">Review the other '+(works.length-readingList.length-matched)+' papers</button>'
@@ -2374,8 +2395,11 @@ async function createFlowerBackend() {
       if (code === "22023") throw Object.assign(new Error("Check the flower, decision and comment length, then reload if needed."), {code});
       throw Object.assign(unavailable(), {code});
     }
-    if (name === "save_flower_review") {
-      if (!data || data.key !== args.p_key || data.status !== args.p_status || data.rev !== args.p_expected + 1) throw unavailable();
+    if (name === "save_flower_review_v2") {
+      if (!data || data.key !== args.p_key || data.status !== args.p_status || data.rev !== args.p_expected + 1 || data.mine !== true) throw unavailable();
+    } else if (name === "edit_flower_comment") {
+      if (!data || data.key !== args.p_key || data.rev !== args.p_rev || data.mine !== true ||
+          data.version !== args.p_version + 1) throw unavailable();
     } else if (!Array.isArray(data)) throw unavailable();
     return data;
   }
@@ -2383,6 +2407,7 @@ async function createFlowerBackend() {
     return Object.freeze({
       staff: false, name: "",
       read: () => rpc("flower_statuses", {}, apiKey.startsWith("eyJ") ? apiKey : null),
+      comments: key => rpc("flower_comments", {p_key: key}, apiKey.startsWith("eyJ") ? apiKey : null),
       save: async () => { throw denied(); }
     });
   }
@@ -2433,8 +2458,11 @@ async function createFlowerBackend() {
   return Object.freeze({
     staff: true, name: profile.display_name,
     read: () => request("flower_reviews", {}),
-    save: (key, status, comment, rev) => request("save_flower_review", {
-      p_key: key, p_status: status, p_comment: comment, p_expected: rev
+    save: (key, status, comment, rev, share = false) => request("save_flower_review_v2", {
+      p_key: key, p_status: status, p_comment: comment, p_expected: rev, p_public: share === true
+    }),
+    edit: (key, rev, comment, share, version) => request("edit_flower_comment", {
+      p_key: key, p_rev: rev, p_comment: comment, p_public: share === true, p_version: version
     })
   });
 }
@@ -2496,12 +2524,20 @@ function statusLine(w){
  return '<div class="approval '+(isReviewed(w)?'yellow':statusFor(w))+'"><img src="'+w.src+'" alt=""><span>'+line+'</span></div>'
 }
 function reviewExplanation(){
- return '<h3>What the colours mean</h3><p>Pink flowers are waiting for review. Yellow flowers have been reviewed. The 34 questions from the contest’s earlier reading list are credited to that list. When a mentor accepts a question here, the card shows their name and the date. Rejected flowers fall to the ground. Review comments remain private.</p>'
+ return '<h3>What the colours mean</h3><p>Pink flowers are waiting for review. Yellow flowers have been reviewed. The 34 questions from the contest’s earlier reading list are credited to that list. When a mentor accepts a question here, the card shows their name and the date. Rejected flowers fall to the ground. Mentors can choose to share a comment with their name. All other comments stay in the mentor portal.</p>'
+}
+function myComments(){
+ const keys=new Map();
+ for(const e of historyRows)if(e.mine===true&&e.comment){
+  const previous=keys.get(e.key)||'';keys.set(e.key,previous+' '+fold(e.comment))
+ }
+ return keys
 }
 const reviewState={filter:'pending',branch:'',text:'',limit:20,scroll:0};
 function queueMatches(){
  const terms=fold(reviewState.text).split(' ');
- const a=works.filter(w=>(!reviewState.filter||statusFor(w)===reviewState.filter)&&(!reviewState.branch||w.g.name===reviewState.branch)&&terms.every(t=>w.find.includes(t)||fold(eventFor(w)?.reviewer||'').includes(t)));
+ const mine=reviewState.filter==='mine'?myComments():null;
+ const a=works.filter(w=>(mine?mine.has(w.key):!reviewState.filter||statusFor(w)===reviewState.filter)&&(!reviewState.branch||w.g.name===reviewState.branch)&&terms.every(t=>w.find.includes(t)||fold(eventFor(w)?.reviewer||'').includes(t)||mine?.get(w.key)?.includes(t)));
  if(reviewState.filter&&reviewState.filter!=='pending')a.sort((w,z)=>Date.parse(eventFor(z).at)-Date.parse(eventFor(w).at));
  return a
 }
@@ -2532,7 +2568,8 @@ function reviewQueue(resume=false){
  let html=over(PREVIEW?'Mentor portal · Preview':'Mentor portal')+heading('Flower reviews')+
  '<div class="identity">'+icon('leaf')+' '+esc(backend.name)+(PREVIEW?' · '+(localOnly?'This session only':'This browser only'):'')+'</div>'+
  '<div class="stats">'+stat+'</div>'+
- '<label class="sr" for="reviewSearch">Search questions, authors and reviewers</label><input type="search" id="reviewSearch" class="rq" placeholder="Search questions, authors or reviewers" value="'+esc(reviewState.text)+'">'+
+ '<button type="button" class="mineFilter" data-act="status-mine" aria-pressed="'+(reviewState.filter==='mine')+'">My comments ('+myComments().size+')</button>'+
+ '<label class="sr" for="reviewSearch">Search questions, authors, reviewers or your filtered comments</label><input type="search" id="reviewSearch" class="rq" placeholder="'+(reviewState.filter==='mine'?'Search my comments or questions':'Search questions, authors or reviewers')+'" value="'+esc(reviewState.text)+'">'+
  '<select class="rq" aria-label="Filter by branch" id="reviewBranch">'+options+'</select>'+
  '<div class="qcount"><span id="found" role="status"></span><button class="inlineLink" data-act="refreshReviews">Refresh</button></div>'+
  (PREVIEW?demoLinks():'')+'<div id="queueList"></div><button class="primary" id="loadMore" data-act="moreQueue">Show more questions</button>';
@@ -2544,69 +2581,191 @@ function reviewQueue(resume=false){
 function reviewLinks(){
  return '<div class="reviewNav mentorBar"><button data-act="queue">‹ Flower reviews</button><button data-act="nextReview">Next question ›</button></div>'
 }
+// Fetch opt-in comments for this card only. A late response must never fill
+// another flower's panel, or bring back a note made private in the meantime.
+let noteRequest=0;
+async function loadCommentsFor(flowers){
+ if(staffMode||!backend?.comments||!flowers?.length)return;
+ const service=backend,owner=selected,request=++noteRequest;
+ let slot=inside.querySelector('.commentSlot');
+ if(!slot){
+  slot=document.createElement('div');slot.className='commentSlot';
+  slot.setAttribute('aria-live','polite');
+  const before=inside.querySelector('.access')||inside.querySelector('button[data-act="random"]');
+  if(before)before.before(slot);else inside.append(slot)
+ }
+ const current=()=>slot.isConnected&&selected===owner&&service===backend&&!staffMode&&request===noteRequest;
+ try{
+  const notes=[];
+  for(const w of flowers){
+   const rows=await service.comments(w.key);
+   if(!current())return;
+   for(const r of rows)if(r.comment?.trim())notes.push(r)
+  }
+  if(!current())return;
+  const content=notes.length?'<section class="publicNotes"><h3>Mentor comments</h3>'+
+   notes.map(x=>'<article><div class="noteMeta"><strong>'+esc(x.reviewer)+'</strong> · '+shortDate(x.at)+
+    (x.edited_at?' · Edited '+shortDate(x.edited_at):'')+'</div><p class="noteBody" dir="auto">'+esc(x.comment)+'</p></article>').join('')+'</section>':'';
+  if(slot.innerHTML!==content)slot.innerHTML=content
+ }catch{
+  if(!current())return;
+  slot.innerHTML='<div class="commentError">Couldn’t load mentor comments. <button type="button" class="inlineLink">Try again</button></div>';
+  slot.querySelector('button').onclick=()=>loadCommentsFor(flowers)
+ }
+}
+const actionLabel={pending:'Reopened',accepted:'Accepted',rejected:'Rejected'};
+function historyFor(list){
+ if(!list.length)return '';
+ return '<details class="more" id="reviewHistory"'+(reviewState.filter==='mine'?' open':'')+'><summary>Review history ('+list.length+')</summary>'+
+ list.map(x=>{
+  const own=x.mine===true&&x.origin!=='reading_list';
+  const meta=x.comment?' · '+(x.is_public?'Public':'Mentors only'):'';
+  const edit=own?'<button type="button" class="inlineLink" data-edit-comment="'+Number(x.rev)+'">'+(x.comment?'Edit comment':'Add comment')+'</button>':'';
+  return '<div class="pastEvent" data-revision="'+Number(x.rev)+'"><div class="noteMeta"><strong>'+esc(x.reviewer)+(own?' (you)':'')+'</strong> · '+
+   (x.origin==='reading_list'?'Imported ':'')+shortDate(x.at)+' · '+actionLabel[x.status]+meta+
+   (x.edited_at?' · Edited '+shortDate(x.edited_at):'')+'</div>'+
+   (x.comment?'<div class="noteBody" dir="auto">'+esc(x.comment)+'</div>':'')+edit+'</div>'
+ }).join('')+'</details>'
+}
 function formFor(w){
- const list=historyRows.filter(e=>e.key===w.key),e=list[0],draft=drafts.get(w.key);
- const past=list.length?'<details class="more"><summary>Review history ('+list.length+')</summary>'+list.map(x=>'<div class="pastEvent"><b>'+esc(x.reviewer)+'</b> · '+(x.origin==='reading_list'?'Imported ':'')+shortDate(x.at)+' · '+({pending:'Reopened',accepted:'Accepted',rejected:'Rejected'})[x.status]+(x.comment?'<div>'+esc(x.comment)+'</div>':'')+'</div>').join('')+'</details>':'';
+ const list=historyRows.filter(e=>e.key===w.key),e=eventFor(w),draft=drafts.get(w.key);
  const choices=[['accepted','Accept'],['rejected','Reject'],...(e&&e.status!=='pending'?[['pending','Reopen']]:[])];
- return '<form class="decision" id="reviewForm"><h3>Mentor review</h3><div class="note">Is the synopsis faithful to the source? Could a student investigate the local question?</div>'+
- '<div id="voiceField"><label for="reviewNote">Comment <span>· mentors only, optional</span></label><textarea id="reviewNote" aria-describedby="speechNote" rows="3" maxlength="2000" placeholder="What works or needs changing?">'+esc(draft?.text||'')+'</textarea>'+
+ return '<form class="decision" id="reviewForm" autocomplete="off">'+historyFor(list)+
+ '<div id="commentEditor"><h3 id="editorTitle">Mentor review</h3><div class="note editContext" id="editContext">Is the synopsis faithful to the source? Could a student investigate the local question?</div>'+
+ '<div id="voiceField"><label for="reviewNote">Comment <span>· optional</span></label><textarea id="reviewNote" aria-describedby="speechNote audience" rows="3" maxlength="2000" dir="auto" placeholder="What works or needs changing?">'+esc(draft?.text||'')+'</textarea>'+
  '<div class="speechRow"><button id="dictate" type="button" aria-controls="voiceBox" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg><span>Dictate</span></button><select id="micLanguage" aria-label="Dictation language"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select></div>'+
  '<div id="voiceBox" hidden><div id="speechNote" role="status" aria-live="polite" aria-atomic="true"></div>'+
  '<div id="micDraft" aria-live="off" dir="auto"></div>'+
  '<div id="micPrivacy">Your browser may send audio to its speech service. Leave out student names and private details.</div>'+
  '<div class="micActions"><button type="button" id="startVoice">Start listening</button><button type="button" id="deviceVoice">Use device dictation</button></div></div></div>'+
+ '<label class="shareRow"><input type="checkbox" id="publicNote" aria-describedby="audience"><span>Show my comment and name publicly</span></label>'+
+ '<div id="audience" class="note" aria-live="polite"></div>'+
  '<div class="decisions">'+choices.map(([k,v])=>'<button type="button" aria-pressed="'+(draft?.choice===k)+'" data-act="choice-'+k+'">'+v+'</button>').join('')+'</div>'+
- '<div id="outcome" class="note"></div><button type="submit" class="primary" id="sendReview">Save review</button><div id="saveMessage" role="status"></div>'+past+'</form>'
+ '<div id="outcome" class="note"></div><button type="submit" class="primary" id="sendReview">Save review</button>'+
+ '<button type="button" class="inlineLink" id="cancelEdit" hidden>Cancel edit</button><div id="saveMessage" role="status"></div></div></form>'
 }
 function bindReview(w){
  const form=el('reviewForm');if(!form)return;
- const draft=drafts.get(w.key)||{text:'',choice:'',rev:eventFor(w)?.rev||0};
- const box=el('reviewNote');
- box.oninput=()=>{draft.text=box.value;drafts.set(w.key,draft)};
- function select(choice,remember=true){
-  draft.choice=choice;if(remember)drafts.set(w.key,draft);
-  for(const b of form.querySelectorAll('[data-act^="choice-"]'))b.setAttribute('aria-pressed',b.dataset.act==='choice-'+choice);
-  el('outcome').textContent=({accepted:'The flower will turn yellow. Visitors will see your name, '+backend.name+'.',rejected:'The flower will fall to the ground. Only mentors can reopen its question.',pending:'The flower will return to the tree in pink.'})[choice]||'Choose a decision to save your review.';
-  el('sendReview').disabled=!choice||saving||!!voice;
+ const draft=drafts.get(w.key)||{text:'',choice:'',share:false,rev:eventFor(w)?.rev||0};
+ const box=el('reviewNote'),share=el('publicNote'),audience=el('audience'),btn=el('sendReview');
+ const message=el('saveMessage'),cancelEdit=el('cancelEdit'),choices=form.querySelector('.decisions');
+ const title=el('editorTitle'),context=el('editContext'),prompt=context.textContent;
+ const edits=[...form.querySelectorAll('[data-edit-comment]')];
+ let editing=null;
+ function sync(){
+  const busy=saving||!!voice;
+  const text=box.value.trim(),publish=share.checked&&!!text;
+  audience.classList.toggle('shared',share.checked);
+  audience.textContent=share.checked?'Anyone can read this on the tree, even if the flower falls. Leave out student names and personal details.':'Only approved mentors can read this comment.';
+  for(const b of choices.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.act==='choice-'+draft.choice?'true':'false');
+  choices.hidden=!!editing;
+  cancelEdit.hidden=!editing;
+  cancelEdit.disabled=busy;
+  for(const b of edits)b.disabled=busy||!!editing;
+  el('outcome').textContent=editing?(!text&&editing.comment?'Saving removes the comment from this review.':''):
+   ({accepted:'The flower will turn yellow. Visitors will see your name, '+backend.name+'.',rejected:'The flower will fall to the ground.',pending:'The flower will return to the tree in pink.'})[draft.choice]||'Choose a decision to save your review.';
+  btn.disabled=busy||(editing?(editing.comment===text&&editing.is_public===publish):!draft.choice);
+  if(!saving)btn.textContent=editing?'Save changes':'Save review'
  }
- form.choose=select;select(draft.choice,false);
- bindDictation(form,box);
+ function keep(){
+  if(!editing){draft.text=box.value;draft.share=share.checked;drafts.set(w.key,draft)}
+  sync()
+ }
+ function select(choice){
+  if(editing||saving)return;
+  draft.choice=choice;keep()
+ }
+ function resume(){
+  editing=null;title.textContent='Mentor review';context.textContent=prompt;
+  box.value=draft.text;share.checked=draft.share===true;message.textContent='';
+  form.querySelector('.editing')?.classList.remove('editing');sync()
+ }
+ function resetSpeech(){
+  el('voiceBox').hidden=true;el('dictate').setAttribute('aria-expanded','false');
+  el('dictate').querySelector('span').textContent='Dictate';el('micDraft').textContent='';el('speechNote').textContent=''
+ }
+ box.oninput=()=>{if(!box.value.trim())share.checked=false;keep()};
+ share.onchange=keep;
+ form.choose=select;form.refreshState=sync;
+ for(const b of edits)b.onclick=()=>{
+  if(saving||voice||editing)return;
+  const own=historyRows.find(e=>e.key===w.key&&e.rev===Number(b.dataset.editComment)&&e.mine===true&&e.origin!=='reading_list');
+  if(!own)return;
+  editing=own;b.closest('.pastEvent').classList.add('editing');
+  resetSpeech();message.textContent='';
+  title.textContent=own.comment?'Edit comment':'Add comment';
+  context.textContent=actionLabel[own.status]+' · '+shortDate(own.at)+'. Saving leaves the flower’s decision unchanged.';
+  box.value=own.comment;share.checked=own.is_public===true;
+  sync();el('commentEditor').scrollIntoView({block:'start'});box.focus({preventScroll:true})
+ };
+ cancelEdit.onclick=()=>{
+  if(saving||voice)return;
+  const b=edits.find(b=>Number(b.dataset.editComment)===editing?.rev);
+  resetSpeech();resume();b?.focus()
+ };
+ resume();bindDictation(form,box);
  form.onsubmit=async ev=>{
-  ev.preventDefault();if(saving||!staffMode||voice||!draft.choice)return;
-  const action=draft.choice,btn=el('sendReview'),message=el('saveMessage');
-  const rev=draft.rev;
-  saving=true;btn.disabled=true;btn.textContent='Saving…';
-  for(const item of form.querySelectorAll('button,textarea,select'))item.disabled=true;
+  ev.preventDefault();if(saving||!staffMode||voice||btn.disabled||(!editing&&!draft.choice))return;
+  const action=draft.choice,original=editing,comment=box.value.trim(),publish=!!comment&&share.checked;
+  const service=backend;
+  saving=true;btn.textContent='Saving…';message.textContent='';
+  for(const item of form.querySelectorAll('button,textarea,select,input'))item.disabled=true;
   try{
-   const entry=await backend.save(w.key,action,box.value.trim(),rev);
-   if(!entry||entry.key!==w.key||entry.status!==action)throw Error('Unable to verify the saved review.');
+   const entry=original?await service.edit(w.key,original.rev,comment,publish,original.version):
+    await service.save(w.key,action,comment,draft.rev,publish);
+   if(service!==backend||!entry||entry.key!==w.key||entry.mine!==true||entry.is_public!==publish)throw Error('Unexpected review response.');
+   if(original){
+    // An edit belongs to the original revision, even if a later mentor disagrees.
+    setHistory(historyRows.map(e=>e.key===w.key&&e.rev===entry.rev?entry:e));
+    saving=false;
+    if(selected===w&&mode==='question'){
+     showWork(w,false);
+     const history=el('reviewHistory');history.open=true;
+     const row=history.querySelector('[data-revision="'+entry.rev+'"]');
+     row?.scrollIntoView({block:'nearest'});row?.querySelector('button')?.focus({preventScroll:true})
+    }else if(mode==='queue')reviewQueue(true);
+    notify(!comment?'Comment removed.':publish?'Public comment saved.':'Saved for mentors only.');
+    return
+   }
    historyRows=[entry,...historyRows];decisions.set(entry.key,entry);drafts.delete(w.key);saving=false;
    adaptTree();
    if(selected===w&&mode==='question'){
     showWork(w,false);
     if(action==='rejected')landFlower(w);
-    else if(action==='pending'||action==='accepted')frame(w.parent)
-   }
-   else if(mode==='queue')reviewQueue(true);
-   notify((PREVIEW&&localOnly?'Saved for this session. ':'Review saved. ')+({accepted:'The flower is now yellow.',rejected:'The flower has fallen.',pending:'Reopened for review.'})[action])
+    else frame(w.parent)
+   }else if(mode==='queue')reviewQueue(true);
+   notify('Review saved. '+(publish?'Your comment is public.':({accepted:'The flower is now yellow.',rejected:'The flower has fallen.',pending:'Reopened for review.'})[action]))
   }catch(ex){
    if(ex.code==='PT409'){
     try{
-     setHistory(await backend.read());adaptTree();
-     draft.rev=eventFor(w)?.rev||0;draft.choice='';drafts.set(w.key,draft);saving=false;
-     if(selected===w)showWork(w,false);
-     notify('Another mentor saved a review. Read the new history before deciding again.');return
+     const rows=await service.read();
+     if(service!==backend)return;
+     setHistory(rows);adaptTree();saving=false;
+     if(!original){draft.rev=eventFor(w)?.rev||0;draft.choice='';drafts.set(w.key,draft)}
+     if(selected===w&&mode==='question'){
+      showWork(w,false);
+      const history=el('reviewHistory');if(history)history.open=true;
+      const alert=el('saveMessage');
+      alert.textContent=original?'This comment changed elsewhere. Check the latest version in Review history before editing again. Your unsaved text is below.':'A mentor saved a review. Check the new history before choosing again.';
+      if(original){
+       const copy=document.createElement('textarea');copy.readOnly=true;copy.value=comment;
+       copy.setAttribute('aria-label','Unsaved comment');copy.style.width='100%';alert.append(copy)
+      }
+      alert.scrollIntoView({block:'nearest'})
+     }else if(mode==='queue')reviewQueue(true);
+     notify('A newer version is available. Your change was not saved.');return
     }catch{}
    }
-   message.textContent='Could not save. Your comment is still here. Check your connection and mentor sign-in, then retry.'
+   message.textContent='Could not save. Check your connection and mentor sign-in, then retry.';
+   if(!form.isConnected)notify('Could not save your changes. Please reopen this flower.')
   }finally{
    saving=false;
-   if(form.isConnected){for(const item of form.querySelectorAll('button,textarea,select'))item.disabled=false;btn.textContent='Save review';select(draft.choice,false)}
-   else if(el('reviewForm'))el('reviewForm').refreshState?.()
+   if(form.isConnected){for(const item of form.querySelectorAll('button,textarea,select,input'))item.disabled=false;sync()}
+   else el('reviewForm')?.refreshState?.()
   }
- };
- form.refreshState=()=>select(draft.choice,false)
+ }
 }
+
 // Each microphone session belongs to one form. Never write late events into a new review.
 let voice=null;
 let dictationLanguage='en-IN';
@@ -2774,7 +2933,11 @@ function manualActions(a){
  if(!staffMode)return false;
  if(a==='queue'){reviewQueue(true);return true}
  if(a==='nextReview'){nextWork();return true}
- if(a.startsWith('status-')){reviewState.filter=a.slice(7);reviewQueue();return true}
+ if(a.startsWith('status-')){
+  const f=a.slice(7);reviewState.filter=f==='mine'&&reviewState.filter==='mine'?'':f;
+  if(f==='mine'){reviewState.text='';reviewState.branch=''}
+  reviewQueue();return true
+ }
  if(a==='moreQueue'){paintQueue(true);return true}
  if(a==='refreshReviews'){refreshReviews();return true}
  if(a.startsWith('choice-')){el('reviewForm')?.choose(a.slice(7));return true}
@@ -2785,7 +2948,7 @@ function applyCard(w,html,animate=true){
  if(!disclosed(w))return home();
  if(mode==='queue')reviewState.scroll=panel.scrollTop;
  const tools=staffMode?'<button data-act="jumpForm" class="jump">Review this flower ↓</button>':'';
- html=html.replace('</h2>','</h2>'+statusLine(w)+tools);
+ html=html.replace('</h2>',()=>'</h2>'+statusLine(w)+tools);
  if(staffMode){
   html=html.replace(/^<div class="reviewNav">.*?<\/div>/,'');
   html=reviewLinks()+html.replace('<details class="more"><summary>An idea','<details class="more" open><summary>An idea');
@@ -2793,10 +2956,12 @@ function applyCard(w,html,animate=true){
   if(split>=0){
    const section=html.slice(split,html.indexOf('</button>',split)+9);
    html=html.replace(section,'');
-   html=html.replace('<p class="access">',formFor(w)+section+'<p class="access">')
+   html=html.replace('<p class="access">',()=>formFor(w)+section+'<p class="access">')
   }else html+=formFor(w)
  }
- openPanel('question',html);pinText(w);if(staffMode)bindReview(w);
+ openPanel('question',html);pinText(w);
+ if(staffMode)bindReview(w);
+ else if(backend?.comments)loadCommentsFor([w]);
  if(statusFor(w)==='rejected'){
   detail=null;
   if(animate)focusObj(groundByKey.get(w.key),small?3.2:2.25)
@@ -2812,7 +2977,11 @@ async function refreshReviews(quiet=false){
   else if(!staffMode&&selected?.kind==='flower'){
    if(!disclosed(selected)){home();notify('This question has been withdrawn.')}
    else showWork(selected,false)
-  }else if(!staffMode&&mode==='index'&&el('filter'))el('filter').oninput();
+  }else if(!staffMode&&mode==='drift'){
+   const bed=groundByKey.get(selected?.group[0]?.key);
+   if(bed)inspectGround(bed);else home()
+  }
+  else if(!staffMode&&mode==='index'&&el('filter'))el('filter').oninput();
   else if(!staffMode&&mode==='pins')showPins();
   else if(!staffMode&&mode==='node')showNode(detail,false);
   else if(!staffMode&&mode==='readingList')browse(false,true);
@@ -2847,7 +3016,9 @@ function startReviews(){
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden)stopVoice();else if(backend&&!staffMode)refreshReviews(true)
  });
- if(!PREVIEW)setInterval(()=>{if(!document.hidden&&backend&&!staffMode&&!mode)refreshReviews(true)},90000);
+ if(!PREVIEW)setInterval(()=>{if(document.hidden||!backend||staffMode)return;
+  if(!mode)refreshReviews(true);
+  else if(mode==='question'||mode==='drift')loadCommentsFor(mode==='drift'?selected.group:[selected])},90000);
  bootReviews()
 }
 
@@ -2934,7 +3105,8 @@ function inspectGround(b){
  let text=over('Under the tree')+heading(label);
  if(staffMode)text+=b.group.map(w=>row('q'+w.id,w.q,w.t.name)).join('');
  else text+='<p>A mentor has set '+(b.group.length===1?'this question':'these questions')+' aside. If a mentor reopens a question, its flower returns to its branch.</p><p class="explain">The green fruits on the ground are different. Each holds an unfinished student project you can take up.</p><button class="primary" data-act="random">Pick a flower on the tree</button>';
- openPanel('drift',text);focusObj(b,small?2.7:2.15)
+ openPanel('drift',text);focusObj(b,small?2.7:2.15);
+ if(!staffMode&&backend?.comments)loadCommentsFor(b.group)
 }
 function landFlower(w,bed=groundByKey.get(w.key)){
  if(!bed)return;
@@ -3049,7 +3221,7 @@ function hoverAt(x,y,b){
  let changed=under!==o;paintPath(o);
  if(changed||tip.hidden)stage.style.cursor=o.kind==='mentorLeaf'?antPointer:o.kind==='flower'||o.kind==='fallenBloom'?beePointer:o.kind==='fruit'?squirrelPointer:'pointer';
  if(changed||tip.hidden){
-  let path=o==='trunk'?['Bhagalpur']:o.kind==='fruit'?[projectLabel(o),projectName(o)]:lineage(o);
+  let path=o==='trunk'?[trunkTitle]:o.kind==='fruit'?[projectLabel(o),projectName(o)]:lineage(o);
   let title=o.q||path.pop();
   if(o.kind==='flower')path.push(displayStatus(o));
   if(o.kind==='fallenBloom'){path=[];title=o.group.length===1?'A fallen flower':o.group.length+' fallen flowers'}

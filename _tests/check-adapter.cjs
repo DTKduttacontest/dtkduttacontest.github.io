@@ -27,7 +27,8 @@ function simulate({query='?review=1',role='mentor',uid='A',approved=true,apiKey=
   const args=JSON.parse(opts.body);
   state.requests.push({url,opts,args});
   if(state.error) return {ok:false,status:state.error.status,json:async()=>({code:state.error.code})};
-  if(url.endsWith('/save_flower_review')) return {ok:true,json:async()=>({key:args.p_key,status:args.p_status,rev:args.p_expected+1,reviewer:profile.display_name})};
+  if(url.endsWith('/save_flower_review_v2')) return {ok:true,json:async()=>({key:args.p_key,status:args.p_status,rev:args.p_expected+1,reviewer:profile.display_name,mine:true,version:1,comment:args.p_comment,is_public:args.p_public})};
+  if(url.endsWith('/edit_flower_comment'))return {ok:true,json:async()=>({key:args.p_key,rev:args.p_rev,reviewer:profile.display_name,mine:true,version:args.p_version+1,comment:args.p_comment,is_public:args.p_public})};
   return {ok:true,json:async()=>[]};
  }
  state.start=()=>instantiate(location,state.document,window,fetch,config,library);
@@ -46,6 +47,11 @@ function simulate({query='?review=1',role='mentor',uid='A',approved=true,apiKey=
   assert.equal(visitor.requests[0].url,'https://project.invalid/rest/v1/rpc/flower_statuses');
   await assert.rejects(api.save(),{code:'42501'});
   assert.equal(visitor.requests.length,1);
+  assert.deepEqual(await api.comments('flower-key'),[]);
+  assert.deepEqual(visitor.requests[1].args,{p_key:'flower-key'});
+  assert(visitor.requests[1].url.endsWith('/flower_comments'));
+  assert.equal(visitor.client,false);
+  assert.equal(api.edit,undefined);
  }
  console.log('Visitor reads use public projection only, never load Auth, never send a save.');
  for(const options of [{uid:null},{role:'admin'},{role:'student'},{role:'mentor_pending'},{role:'mentor',approved:false}]){
@@ -64,9 +70,13 @@ function simulate({query='?review=1',role='mentor',uid='A',approved=true,apiKey=
   const event=await api.save('TOI-0001-0123456789abcdef','accepted','Ready',0);
   assert.equal(event.rev,1);
   assert.equal(desk.requests[1].opts.headers.Authorization,'Bearer only-for-tests');
-  assert.deepEqual(desk.requests[1].args,{p_key:'TOI-0001-0123456789abcdef',p_status:'accepted',p_comment:'Ready',p_expected:0});
+  assert.deepEqual(desk.requests[1].args,{p_key:'TOI-0001-0123456789abcdef',p_status:'accepted',p_comment:'Ready',p_expected:0,p_public:false});
+  const edited=await api.edit(event.key,1,'Now public',true,1);
+  assert.deepEqual(desk.requests[2].args,{p_key:event.key,p_comment:'Now public',p_version:1,p_rev:1,p_public:true});
+  assert.equal(edited.version,2);assert.equal(edited.is_public,true);
   desk.error={code:'PT409',status:409};
   await assert.rejects(api.save('TOI-0001-0123456789abcdef','accepted','Ready',0),{code:'PT409'});
+  await assert.rejects(api.edit(event.key,1,'Lost update',true,1),{code:'PT409'});
   assert.equal(desk.redirect,'');
   desk.error={code:'42501',status:403};
   await assert.rejects(api.read(),{code:'42501'});
