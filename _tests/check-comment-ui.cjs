@@ -180,6 +180,42 @@ async function run(browser, mobile) {
     const [live,quiet] = await page.evaluate(keys=>works.filter(w=>!keys.includes(w.key)).slice(0,2).map(w=>w.key),[key,unrelated]);
     events.push(fixture(live,1,'accepted',note,true,false),fixture(quiet,1,'accepted',other,false,false));
     await open(false);
+    // Only the patron is fixed. Measure the real canopy independently of
+    // the profile list, including small leaves ineligible for a hit target.
+    const crown = await page.evaluate(()=>{
+      const heights=leafPaint.slice(canopyStart).map(([,x,y,a,l])=>y+.505*l*sin(a)).sort((a,b)=>a-b);
+      const top=profileLeaves[0];
+      return {
+        correct:top.profile===patron && top.y<heights[1] && profileLeaves.every(m=>
+          m.y<heights[Math.floor(heights.length*.99)] && target(...xy(m.x,m.y),small)===m),
+        unique:new Set(profileLeaves.map(m=>m.entry)).size,
+        names:new Set(profileLeaves.map(m=>m.profile.name)).size,
+        point:xy(top.x,top.y)
+      }
+    });
+    assert(crown.correct);
+    assert.equal(crown.unique,31);
+    assert.equal(crown.names,crown.unique);
+    if(mobile)await page.touchscreen.tap(...crown.point);
+    else {
+      await page.mouse.move(...crown.point);
+      assert(await page.evaluate(()=>stage.style.cursor===antPointer && tip.hidden));
+      await page.mouse.click(...crown.point);
+    }
+    assert.equal(await get('#inside h2').textContent(),'Prof. D.T.K. Dutta');
+    await fits();
+    const tested=await page.evaluate(()=>{
+      const students=profileLeaves.filter(m=>m.profile.student);
+      for(const leaf of students){
+        profileCard(leaf);
+        const link=inside.querySelector('[data-act]');
+        if(inside.querySelector('img,.portraitPhoto')||!link||!fruits[leaf.profile.project]?.project||
+           routeMap.get(link.dataset.act)!==fruits[leaf.profile.project])return false;
+      }
+      home();
+      return students.length===10
+    });
+    assert(tested,'Student leaves have no photos and lead to completed projects');
     const coords = await page.evaluate(()=>xy(817,808));
     if (mobile) await page.touchscreen.tap(...coords);
     else {
