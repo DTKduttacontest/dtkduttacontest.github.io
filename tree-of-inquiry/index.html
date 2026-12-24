@@ -411,7 +411,7 @@ button svg,footer svg,.icon{width:20px;height:20px;fill:none;stroke:currentColor
 #plate{width:1600px;height:1060px;transform-origin:0 0;pointer-events:none;will-change:transform}
 #drawing{width:100%;height:100%}
 #marks,#labels{pointer-events:none}
-.mark{position:absolute;left:0;top:0;transform:translate(-50%,-50%);pointer-events:auto}
+.mark{position:absolute;left:0;top:0;transform:translate(-50%,-50%);pointer-events:none}
 .mark{width:var(--d);height:var(--d);border-radius:100%;background:transparent center/contain no-repeat;filter:drop-shadow(0px 1px 1.2px #37240c55);isolation:isolate}
 .mark:after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1.6px solid transparent;transition:transform .2s}
 .mark:hover,.mark.active,.mark:focus-visible{z-index:2;filter:drop-shadow(0 0 4px #fff7ca) drop-shadow(0 1px 2px #371f0a88)}
@@ -604,7 +604,7 @@ body:after{opacity:.36}
 #thread{stroke:#ffea99;stroke-width:1.7;opacity:.95}
 #halo{stroke:#d9962c;stroke-width:5.8;opacity:.41}
 .mark{transition:opacity .17s,filter .17s,scale .17s;transform-origin:0 0}
-.mark.related{filter:drop-shadow(0 0 2px #fffbd6) drop-shadow(0 0 4px #f5c757);z-index:1;scale:1.13}
+.mark.related{filter:drop-shadow(0 0 2px #fffbd6) drop-shadow(0 0 4px #f5c757);z-index:1}
 .mark.distant{opacity:.48}.mark.outside:not(.active,.related,:hover,.isPin){opacity:.36}.mark.outside:hover{opacity:1}
 #tip{max-width:min(320px,80vw);padding:10px 15px;line-height:1.4;font-size:16px}
 #tip small{display:block;color:#f4dcaa;font:400 14px/1.33 var(--sans);margin-bottom:4px}
@@ -1116,12 +1116,15 @@ texture();
 const leafs=Array.from({length:28},(_,i)=>leaf(i)),petals=Array.from({length:9},(_,i)=>blossom(i)),blooms=petals.map(img);
 const ripeStamp=fruit(true),greenStamp=fruit(false),frs=[img(ripeStamp),img(greenStamp)];
 // Turn the fruit, keeping its cast shadow on the horizontal surface.
-function restingFruit(angle){
+function restingFruit(angle,mask=false){
  const c=paper(128,128,2),a=angle*PI/180;
+ if(!mask){
  c.save();c.translate(65,104);c.scale(1,.19);
  c.fillStyle=grad(c.createRadialGradient(0,0,1,0,0,59),'#382509b0','#58442076','#8a733300');
  c.fillRect(-64,-62,128,124);c.restore();
+ }
  c.save();c.translate(64,62);c.rotate(a);c.drawImage(greenStamp.canvas,-50,-59,100,115);c.restore();
+ if(mask)return c.canvas;
  c.globalCompositeOperation='source-atop';
  c.fillStyle=grad(c.createLinearGradient(42,16,53,115),'#fee88329','#8d782412','#52421154');c.fillRect(0,0,128,128);
  return img(c)
@@ -1901,13 +1904,55 @@ function seatBee(c,w,x,y,d){
  c.restore();
  beeSeats.push({w,x,y,angle,size})
 }
-function beeAt(x,y){
- for(let i=beeSeats.length-1;i>=0;i--){
-  const {w,x:u,y:v,angle:a,size}=beeSeats[i];
-  const dx=(x-u)*128/size,dy=(y-v)*128/size;
-  const along=dx*cos(a)+dy*sin(a),across=abs(dy*cos(a)-dx*sin(a));
-  if((along>=0&&along<=102&&across<=18)||(along>=38&&along<=86&&across<along*.64))return w
+// Read each sprite once. Transparent pixels, hover rings and shadows let
+// the pointer through to the next painted object, including on touchscreens.
+const silhouettes=new WeakMap();
+function painted(stamp,u,v){
+ if(!(u>=0&&v>=0&&u<1&&v<1))return false;
+ let data=silhouettes.get(stamp);
+ const {width:w,height:h}=stamp;
+ if(!data){
+  data=stamp.getContext('2d').getImageData(0,0,w,h).data;
+  silhouettes.set(stamp,data)
  }
+ return data[4*(Math.floor(v*h)*w+Math.floor(u*w))+3]>=128
+}
+function flowerDiameter(w,s){
+ const d=clamp(s*w.size,small?3.5:5.5,small?55:76);
+ return pins.includes(w.id)?max(d,small?11:14):d
+}
+function petalStamp(w,d){
+ const px=d*ratio,idx=px<=10?4:px<=21?3:px<=42?2:px<=86?1:0;
+ return (isReviewed(w)?yellowStamps:stamps)[w.ink][idx]
+}
+function flowerAt(u,v,s){
+ for(let i=works.length-1;i>=0;i--){
+  const w=works[i],dx=(u-w.x)*s,dy=(v-w.y)*s;
+  if(abs(dx)>38||abs(dy)>38||statusFor(w)==='rejected')continue;
+  const d=flowerDiameter(w,s);
+  if(painted(petalStamp(w,d),.5+dx/d,.5+dy/d))return w
+ }
+}
+function fruitAt(u,v,s){
+ for(let i=fruits.length-1;i>=0;i--){
+  const f=fruits[i],d=fruitSize(f,s),image=f.silhouette;
+  // CSS uses background-size:contain. The standing fruits are taller than wide.
+  if(painted(image,.5+(u-f.x)*s/d*image.height/image.width,.5+(v-f.y)*s/d))return f
+ }
+}
+// Fallen and lifted flowers rotate and flatten. Keep the actual transform
+// from the same drawing call, leaving the cat, labels and shadows out.
+const groundHits=[];
+function drawLooseFlower(c,stamp,d,bed,v=null){
+ const matrix=c.getTransform().inverse();
+ c.drawImage(stamp,-d/2,-d/2,d,d);
+ const hit={bed,stamp,d,matrix};
+ if(v)v.hit=hit;else groundHits.push(hit)
+}
+function looseHit(hit,x,y){
+ if(!hit)return false;
+ const {stamp,d,matrix:m}=hit;
+ return painted(stamp,.5+(m.a*x+m.c*y+m.e)/d,.5+(m.b*x+m.d*y+m.f)/d)
 }
 let ratio=1;
 function drawFlowers(){
@@ -1916,7 +1961,6 @@ function drawFlowers(){
  let width=Math.round(ww*ratio),height=Math.round(hh*ratio);
  if(layer.width!==width||layer.height!==height){layer.width=width;layer.height=height}
  c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,ww,hh);
- drawProfileLeaves(c,s);
  const nectar=[];beeSeats.length=0;
  let focus=under&&under.kind!=='profileLeaf'&&under.kind!=='fallenBloom'&&under!=='trunk'&&under.kind!=='fruit'?under:null;
  const origin=under?.ground?under.point:null;
@@ -1926,9 +1970,8 @@ function drawFlowers(){
   if(x< -90||y< -90||x>ww+90||y>hh+90)continue;
   let hot=w===under,lit=origin===w.t||focus&&vein(w,focus),inGroup=detail&&vein(w,detail),pin=pins.includes(w.id);
   let chosen=w===selected,mark=hot||chosen||inGroup&&mode==='node'&&['topic','twig'].includes(detail.kind);
-  let d=clamp(s*w.size,small?3.5:5.5,small?55:76);
-  if(hot)d=max(17,d*1.18);else if(lit)d*=1.12;
-  if(pin)d=max(d,small?11:14);
+  // Keep the silhouette stable while hovering over a petal boundary.
+  const d=flowerDiameter(w,s);
   let fade=focus&&focus.kind!=='flower'&&!lit||detail&&!inGroup&&!lit;
   c.globalAlpha=fade&&!chosen&&!pin?.38:1;
   if(mark||lit){
@@ -1936,8 +1979,7 @@ function drawFlowers(){
    dot(c,x,y,rr+1,'#fff1ac99');
    if(mark||d>=19){stroke(c,chosen||hot?'#833614':'#b58b41',chosen||hot?2.75:1.3);c.beginPath();c.arc(x,y,rr-1.3,0,tau);stroke(c,'#fff9da',chosen||hot?2.5:1.6)}
   }
-  let px=d*ratio,idx=px<=10?4:px<=21?3:px<=42?2:px<=86?1:0;
-  c.drawImage((isReviewed(w)?yellowStamps:stamps)[w.ink][idx],x-d/2,y-d/2,d,d);
+  c.drawImage(petalStamp(w,d),x-d/2,y-d/2,d,d);
   if(pin)nectar.push([w,x,y,d])
  }
  c.globalAlpha=1;
@@ -1946,6 +1988,7 @@ function drawFlowers(){
 }
 for(let f of fruits){
  f.src=f.ground?restingFruit(f.tilt):frs[+!f.project];
+ f.silhouette=f.ground?restingFruit(f.tilt,true):(f.project?ripeStamp:greenStamp).canvas;
  linkMark(f,[projectLabel(f),f.title].join(' · '),f.src)
 }
 el('groundIcon').src=blooms[1];el('flowerIcon').src=blooms[2];el('redIcon').src=frs[0];el('greenIcon').src=frs[1];
@@ -2049,10 +2092,11 @@ function move(x,y,k,animate=true){
  function step(t){let a=dur?clamp((t-start)/dur,0,1):1;a=a*a*(3-2*a);cx=x0+(x-x0)*a;cy=y0+(y-y0)*a;scale=k0+(k-k0)*a;render();if(a<1)anim=requestAnimationFrame(step);else anim=0}
  step(start)
 }
-const maxZoom=()=>max(14,10/base);
+const maxZoom=()=>max(14,20/base,...profileLeaves.map(m=>m.focus/base));
 // Build the convex outline once, including the projects on the ground.
 const outline=(()=>{
- const points=works.concat(fruits).sort((a,b)=>a.x-b.x||a.y-b.y);
+ const tips=leafPaint.slice(canopyStart).map(([,x,y,a,l])=>({x:x+l*cos(a),y:y+l*sin(a)}));
+ const points=works.concat(fruits,tips).sort((a,b)=>a.x-b.x||a.y-b.y);
  function half(list){
   const edge=[];
   for(const p of list){
@@ -2453,42 +2497,17 @@ const profiles=[patron,...mentorProfiles,...contributors,...students].filter((p,
  list.findIndex(other=>other.name===p.name)===i);
 // A quiet game of hide-and-seek. Use existing, connected leaves. Keep the
 // plant's own seeded drawing sequence independent of the changing hiding spots.
-// Use the flower's actual hit radius plus a little room for the leaf.
-// A fixed exclusion radius would remove nearly every leaf in dense clusters.
-function profileSite({x,y,l,sz}){
- if(l<11||sz<.80||x<36||y<0||x>W-36||y>=H||clearWood[Math.round(y)*W+Math.round(x)])return false;
- if(works.some(w=>(x-w.x)**2+(y-w.y)**2<max(10,w.size*.53+3)**2))return false;
- return !fruits.some(f=>(x-f.x)**2+(y-f.y)**2<70**2)
-}
-const profileLeaves=(()=>{
- const bands=new Map();
- function middle(stamp){
-  if(bands.has(stamp))return bands.get(stamp);
-  // A blade curves away from the centre of its image. Sample it once per design.
-  const {width:w,height:h}=stamp,px=Math.round(w*.5);
-  const data=stamp.getContext('2d').getImageData(px,0,1,h)?.data;
-  let lo=0,hi=h-1;
-  if(data) {
-   while(lo<h&&data[4*lo+3]<125)lo++;
-   while(hi>lo&&data[4*hi+3]<125)hi--;
-  }
-  const center=!data||lo>=hi?0:((lo+hi+1)/(2*h)*.72-.35);
-  bands.set(stamp,center);return center
- }
- function blade(entry){
-  const [stamp,bx,by,a,l,sz]=entry;
-  const ca=cos(a),sa=sin(a),u=.505*l,v=middle(stamp)*sz*l;
-  const x=bx+u*ca-v*sa,y=by+u*sa+v*ca;
-  return {kind:'profileLeaf',name:'A leaf',x,y,a,ca,sa,l,sz,entry}
- }
- // Rank all canopy leaves before filtering for comfortable click targets.
- // Grass and loose leaves on the ground never participate in the draw.
- const ranked=leafPaint.slice(canopyStart).map(blade).sort((a,b)=>a.y-b.y);
- // The highest painted tip and the highest centre belong to different
- // leaves. Inspect the original artwork only for blades that can reach
- // above the current tip, using the same transform as printLeaf.
- let highest,tipX,tipY=Infinity;
- for(const m of ranked){
+// Every attached blade enters the draw. No height, size, wood, flower,
+// fruit or neighbour exclusions. The array order is the original paint order.
+const leafDetailZoom=80;
+const canopyLeaves=leafPaint.slice(canopyStart).map((entry,index)=>{
+ const [stamp,bx,by,a,l,sz]=entry,ca=cos(a),sa=sin(a);
+ return {entry,index,ca,sa,l,sz,x:bx+.505*l*ca,y:by+.505*l*sa}
+});
+function crownLeaf(){
+ // The highest painted tip and the highest centre belong to different leaves.
+ let leaf,tipX,tipY=Infinity;
+ for(const m of canopyLeaves){
   const [stamp,bx,by]=m.entry;
   if(by-m.l*(1.08*abs(m.sa)+.37*m.sz*abs(m.ca))>=tipY)continue;
   const {width:w,height:h}=stamp;
@@ -2497,57 +2516,104 @@ const profileLeaves=(()=>{
    if(pixels[(j*w+i)*4+3]<125)continue;
    const u=((i+.5)/w*1.15-.07)*m.l,v=((j+.5)/h*.72-.35)*m.l*m.sz;
    const y=by+u*m.sa+v*m.ca;
-   if(y<tipY){highest=m;tipX=bx+u*m.ca-v*m.sa;tipY=y}
+   if(y<tipY){leaf=m;tipX=bx+u*m.ca-v*m.sa;tipY=y}
   }
  }
- // Aim at the exposed part of the blade above the petals.
- highest.x+=(tipX-highest.x)*.56;
- highest.y+=(tipY-highest.y)*.56;
+ return {leaf,tipX,tipY}
+}
+// Find the widest exposed patch, even when the middle of a blade is
+// obscured. Two passes measure each painted pixel's distance to its edge.
+function insideBlade(image){
+ const {data,width:w,height:h}=image,depth=new Uint16Array(w*h);
+ let best=0,at=-1;
+ for(let y=1;y<h-1;y++)for(let i=y*w+1;i<(y+1)*w-1;i++){
+  if(data[i*4+3]>=96)depth[i]=1+min(depth[i-1],depth[i-w])
+ }
+ for(let i=w*(h-1)-1;i>=w;i--){
+  if(!depth[i])continue;
+  depth[i]=min(depth[i],depth[i+1]+1,depth[i+w]+1);
+  if(depth[i]>best){best=depth[i];at=i}
+ }
+ return at<0?null:{depth:best,u:(at%w+.5)/w,v:(Math.floor(at/w)+.5)/h}
+}
+function exposedBlade(m,detail=1){
+ const [stamp,bx,by,a,l,sz]=m.entry;
+ const w=stamp.width*detail,h=stamp.height*detail;
+ // Work only in this leaf's small local image. Erase later blades just
+ // as they overlap it on screen. Never repaint a profile over its neighbours.
+ const c=paper(w,h);
+ c.drawImage(stamp,0,0,w,h);
+ c.scale(w/(1.15*l),h/(.72*l*sz));c.translate(.07*l,.35*l*sz);
+ c.rotate(-a);c.translate(-bx,-by);c.globalCompositeOperation='destination-out';
+ for(let i=m.index+1;i<canopyLeaves.length;i++){
+  const other=canopyLeaves[i],reach=.75*(l+other.l);
+  if(abs(m.x-other.x)<=reach&&abs(m.y-other.y)<=reach)printLeaf(c,...other.entry)
+ }
+ const visible=c.getImageData(0,0,w,h);
+ if(!insideBlade(visible))return detail===1?exposedBlade(m,3):null;
+ // Flowers and fruits stop growing as the reader zooms in. Look again
+ // at closer views before deciding that no part of this leaf can be seen.
+ const flowers=works.filter(o=>abs(o.x-m.x)<36&&abs(o.y-m.y)<36&&statusFor(o)!=='rejected');
+ const projects=fruits.filter(o=>abs(o.x-m.x)<55&&abs(o.y-m.y)<55);
+ let best=null;
+ for(const zoom of [1,5.5,10,20,40,leafDetailZoom]){
+  c.putImageData(visible,0,0);
+  for(const o of flowers){
+   const d=min(o.size,76/zoom);
+   c.drawImage((isReviewed(o)?yellowStamps:stamps)[o.ink][0],o.x-d/2,o.y-d/2,d,d)
+  }
+  for(const f of projects){
+   const d=min(f.ground?63:f.project?62:54,94/zoom),img=f.silhouette,b=d*img.width/img.height;
+   c.drawImage(img,f.x-b/2,f.y-d/2,b,d)
+  }
+  const p=insideBlade(c.getImageData(0,0,w,h));
+  if(!p||best&&best.depth>=p.depth)continue;
+  const u=(1.15*p.u-.07)*l,v=(.72*p.v-.35)*l*sz;
+  best={x:bx+u*m.ca-v*m.sa,y:by+u*m.sa+v*m.ca,focus:max(zoom,5.5),depth:p.depth};
+  if(p.depth>=5*detail)break
+ }
+ // Recheck narrow slivers at a finer scale before skipping a hidden leaf.
+ if(detail===1&&(!best||best.depth<=2))return exposedBlade(m,3);
+ if(!best)return null;
+ return {...m,...best,kind:'profileLeaf',name:'A leaf',visible}
+}
+const profileLeaves=[];
+function chooseProfiles(){
+ const {leaf,tipX,tipY}=crownLeaf();
+ const highest=exposedBlade(leaf);
  highest.profile=patron;
- const chosen=[highest];
- const deck=ranked.slice(0,Math.floor(ranked.length*.99)).filter(m=>m!==highest&&profileSite(m));
- // Shuffle the hiding places, then leave space between nearby targets.
- // Relax spacing on a smaller canopy before giving up a profile.
- for(let i=deck.length-1;i>0;i--){
-  const j=Math.floor(Math.random()*(i+1));
-  [deck[i],deck[j]]=[deck[j],deck[i]]
- }
- const pool=profiles.slice(1);
- for(const distance of [58,40,24,0]){
-  for(const leaf of deck){
-   if(!pool.length)return chosen;
-   if(leaf.profile||chosen.some(b=>(b.x-leaf.x)**2+(b.y-leaf.y)**2<distance**2))continue;
-   leaf.profile=pool.splice(Math.floor(Math.random()*pool.length),1)[0];
-   chosen.push(leaf)
-  }
+ // Aim between the exposed centre and the very tip of the original blade.
+ highest.x+=(tipX-highest.x)*.25;
+ highest.y+=(tipY-highest.y)*.25;
+ const chosen=[highest],deck=canopyLeaves.filter(m=>m!==leaf);
+ const pool=profiles.filter(p=>p!==patron);
+ // Sample without replacement. Only a fully covered blade is passed over.
+ while(pool.length&&deck.length){
+  const i=Math.floor(Math.random()*deck.length),m=deck[i];
+  deck[i]=deck[deck.length-1];deck.pop();
+  const candidate=exposedBlade(m);
+  if(!candidate)continue;
+  candidate.profile=pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+  chosen.push(candidate)
  }
  return chosen
-})();
-function drawProfileLeaves(c,s){
- c.save();
- for(const m of profileLeaves){
-  if(m.profile===patron)continue; // Preserve the original overlap at the crown.
-  const [x,y]=xy(m.x,m.y),d=m.l*s;
-  if(x< -d||y< -d||x>ww+d||y>hh+d)continue;
-  const [stamp,bx,by,a,l,sz]=m.entry;
-  // The selected blade is unchanged. Keep the blade on top so the
-  // pointer can land on actual foliage even in a dense cluster.
-  printLeaf(c,stamp,...xy(bx,by),a,l*s,sz);
- }
- c.restore()
 }
 function profileAt(x,y,touch=false){
  const s=base*scale;
  if(!s)return null;
- let nearest=null,best=Infinity;
+ let nearest=null,best=(touch?10:3)**2;
  for(const m of profileLeaves){
-  const [X,Y]=xy(m.x,m.y),dx=x-X,dy=y-Y,d=s*m.l;
-  const crown=m.profile===patron;
-  const long=max(touch?13:5.2,d*(crown ? .30 : .50)+2),wide=max(touch?12:4.75,d*m.sz*.22+2);
-  if(abs(dx)>long||abs(dy)>long)continue;
-  const d2=dx*dx+dy*dy;
-  if(d2<best&&((dx*m.ca+dy*m.sa)/long)**2+((dy*m.ca-dx*m.sa)/wide)**2<=1){nearest=m;best=d2}
+  const [X,Y]=xy(m.x,m.y),dx=x-X,dy=y-Y,d2=dx*dx+dy*dy;
+  if(d2<best){best=d2;nearest=m}
+  if(abs(dx)>2*m.l*s||abs(dy)>2*m.l*s)continue;
+  const [,bx,by]=m.entry,[tx,ty]=xy(bx,by);
+  const a=(x-tx)/(s*m.l),b=(y-ty)/(s*m.l);
+  const u=(a*m.ca+b*m.sa+.07)/1.15,v=((b*m.ca-a*m.sa)/m.sz+.35)/.72;
+  const {data,width:w,height:h}=m.visible;
+  if(u>=0&&v>=0&&u<1&&v<1&&data[4*(Math.floor(v*h)*w+Math.floor(u*w))+3]>=96)return m
  }
+ // A small amount of forgiveness for narrow tips, after testing the actual
+ // artwork of every flower, fruit and occupied blade.
  return nearest
 }
 const antPointer=makePointer(36,29,2,13,(c,draw)=>{
@@ -2690,6 +2756,11 @@ function setHistory(rows){
  decisions=latest;historyRows=staffMode?rows:[];
 }
 function adaptTree(){
+ if(!profileLeaves.length){
+  profileLeaves.push(...chooseProfiles());
+  // Keep even a very small leaf reachable when panning on a phone.
+  for(const m of profileLeaves)landmarks.push([m.x,m.y,0])
+ }
  placeFallen();
  for(const w of works)w.src=(isReviewed(w)?yellowBlooms:blooms)[w.ink];
  const visible=publicWorks(),reviewedCount=visible.filter(isReviewed).length,pink=visible.filter(w=>!isReviewed(w)&&statusFor(w)!=='rejected').length;
@@ -2737,7 +2808,7 @@ function profileCard(leaf){
   card+='<div class="meetLinks">'+outLink('https://dtkduttacontest.github.io/mentors.html','Meet the mentors ↗')+'</div>';
  }
  openPanel('profile',card);
- focusObj(leaf,p===patron ? 5.5/base : clamp(3.8/base,2.4,10))
+ focusObj(leaf,leaf.focus/base)
 }
 function statusLine(w){
  const e=eventFor(w);
@@ -3487,7 +3558,7 @@ function drawVisit(now){
  c.translate(dx,-dy);
  c.rotate(dir*sin(bed.x*49)*.24+p.roll*(1-out));c.scale(dir,.61+sky*(.20+.18*sin(time*9)));
  c.globalAlpha=.91+.09*sky;
- c.drawImage(stamps[bed.group[0].ink][d*px>65?0:1],-d/2,-d/2,d,d);c.restore();
+ drawLooseFlower(c,stamps[bed.group[0].ink][d*px>65?0:1],d,bed,v);c.restore();
  c.save();c.globalAlpha=easeCat((time-.02)/.36)*(1-out);
  c.translate(0,d*.21);c.scale(dir*s,s);c.translate(p.distance-118,0);
  c.beginPath();c.ellipse(-100,-.5,80,7,0,0,tau);
@@ -3496,7 +3567,7 @@ function drawVisit(now){
 }
 function liftedAt(x,y){
  const v=visit;
- return v&&hypot(x-v.airX,y-v.airY)<v.d*.52?v.bed:null
+ return v&&looseHit(v.hit,(x-v.x+v.ox)*v.px,(y-v.y+v.oy)*v.px)?v.bed:null
 }
 function sniffNear(x,y,mark){
  if(staffMode||!drifts.length||mark){leaveGround();return}
@@ -3559,6 +3630,7 @@ function placeFallen(){
 }
 const fallenDiameter=()=>clamp(33*base*scale,small?13:19,small?48:67);
 function drawDrifts(c,s){
+ groundHits.length=0;
  const size=fallenDiameter();
  c.save();
  for(const b of drifts){
@@ -3573,7 +3645,7 @@ function drawDrifts(c,s){
   for(let k=visit?.bed===b?1:0;k<min(n,3);k++){
    c.save();c.translate(k===1?-d*.25:k===2?d*.21:0,-d*.055*k);
    c.rotate(sin(b.x*49+k)*.24);c.scale(1,.61);c.globalAlpha=.91;
-   c.drawImage(stamps[b.group[k].ink][d>32?1:2],-d*.5,-d*.5,d,d);c.restore()
+   drawLooseFlower(c,stamps[b.group[k].ink][d>32?1:2],d,b);c.restore()
   }
   for(const i of [-1,1]){
    c.beginPath();c.ellipse(i*d*.54,i*d*.17,d*.112,d*.055,-.35*i,0,tau);
@@ -3589,17 +3661,15 @@ function drawDrifts(c,s){
   const [x,y]=xy(flight.x,flight.y);
   const d=max(22,clamp(w.size*s,12,68)*(1-t)+size*t);
   c.save();c.translate(x,y);c.rotate(sin(t*tau*2.1)*.46+tau*t);c.scale(1,1-.39*t-.35*Math.pow(sin(t*PI*3),2));
-  c.drawImage(stamps[w.ink][0],-d/2,-d/2,d,d);c.restore()
+  drawLooseFlower(c,stamps[w.ink][0],d,bed);c.restore()
  }
  c.restore()
 }
-function driftAt(x,y,touch){
- let spot=null,dist=Infinity;
- for(const b of drifts){
-  const [u,v]=xy(b.x,b.y),d=hypot(x-u,(y-v)*1.12);
-  if(d<dist&&d<=max(fallenDiameter()*.63,touch?13:6)){dist=d;spot=b}
+function driftAt(x,y){
+ for(let i=groundHits.length-1;i>=0;i--){
+  const hit=groundHits[i];
+  if(looseHit(hit,x*ratio,y*ratio))return hit.bed
  }
- return spot
 }
 function inspectGround(b){
  if(!b)return;
@@ -3693,27 +3763,12 @@ for(let p of paths){
  p.top=min(...p.steps.map(z=>z[1]-z[2]*.5));p.bot=max(...p.steps.map(z=>z[1]+z[2]*.5))
 }
 function target(x,y,touch=false){
- const movingFlower=liftedAt(x,y);if(movingFlower)return movingFlower;
- let nearest,dist=Infinity,s=base*scale,u=(x-cx)/s+W/2,v=(y-cy)/s+H/2;
- for(let o of fruits){
-  let d=hypot(o.x-u,o.y-v)*s,limit=fruitSize(o,s)*.48;
-  if(d<limit+(touch?3:0))return o
- }
- const bee=beeAt(x,y);if(bee)return bee;
- for(let w of works){
-  if(statusFor(w)==='rejected')continue;
-  let d=(u-w.x)**2+(v-w.y)**2;
-  if(d<dist){dist=d;nearest=w}
- }
- let threshold=clamp((nearest?.size||12)*s*.53,touch?11:4.9,small?29:40);
- const grounded=driftAt(x,y,touch);if(grounded)return grounded;
- const leaf=profileAt(x,y,touch);
- // Only where the patron's blade meets the blossom, keep the flower's
- // centre clickable and give the exposed tip priority over the petal margin.
- if(leaf?.profile===patron&&nearest&&dist<=(nearest.size*.44)**2)return nearest;
- if(leaf&&((leaf.x-u)**2+(leaf.y-v)**2<dist||dist*s*s>threshold**2))return leaf;
- if(dist*s*s<=threshold**2)return nearest;
- return closest(x,y)
+ const s=base*scale,u=(x-cx)/s+W/2,v=(y-cy)/s+H/2;
+ // Front to back. A fruit stem in the branch index is not a fruit hit.
+ const hit=liftedAt(x,y)||fruitAt(u,v,s)||driftAt(x,y)||flowerAt(u,v,s)||profileAt(x,y,touch);
+ if(hit)return hit;
+ const branch=closest(x,y);
+ return branch?.kind==='fruit'?undefined:branch
 }
 function navigate(o){
  if(!o){closePanel();clearHover();return}
@@ -3726,7 +3781,7 @@ function navigate(o){
 }
 function hoverAt(x,y,b){
  sniffNear(x,y,b);
- let o=b?b.node:target(x,y);
+ let o=target(x,y);
  if(!o){clearHover();return}
  let changed=under!==o;paintPath(o);
  if(changed||tip.hidden)stage.style.cursor=o.kind==='profileLeaf'?antPointer:o.kind==='flower'&&!pins.includes(o.id)?beePointer:o.kind==='fruit'?squirrelPointer:'pointer';
