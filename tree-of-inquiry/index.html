@@ -1729,7 +1729,7 @@ function spray(o,n,range,vigor){
   shoot(x,y,phi,l,r(1.3,2.7),l>29?2:l>17?1:0,vigor)
  }
 }
-let canopyStart,crownTip;
+let canopyStart;
 function tree(){
  design();seed=30841;roots();
  for(let f of fields)support(f);
@@ -1761,15 +1761,6 @@ function tree(){
    let p=groves[idx].samples;let [ax,ay]=p[Math.round(frac*(p.length-1))];
    seed=2345+idx*601+Math.floor(frac*100);shoot(ax,ay,ang,l,5.6,3,1.2)
  }
- // Carry the top shoot just past its flower so the patron's blade can be
- // reached on its own, even with a fingertip. No change to the drawing seed.
- const apex=works.reduce((a,b)=>a.y<b.y?a:b);
- const x=apex.x,y=apex.y;
- limb([[x,y,1.7],[x-.2,y-9,1.25],[x+2,y-17,.84]],null,false);
- const tip=[x+2,y-17,-1.16,19,.94];
- crownTip={x:tip[0]+tip[3]*cos(tip[2]),y:tip[1]+tip[3]*sin(tip[2])};
- leafPaint.push([leafs[16],...tip]);
- printLeaf(fine,lightLeaves[16],...tip);
  paintShoots(shoots);
  for(let f of hanging){
   let {a,b,x,y}=f;
@@ -2061,7 +2052,7 @@ function move(x,y,k,animate=true){
 const maxZoom=()=>max(14,10/base);
 // Build the convex outline once, including the projects on the ground.
 const outline=(()=>{
- const points=works.concat(fruits,crownTip).sort((a,b)=>a.x-b.x||a.y-b.y);
+ const points=works.concat(fruits).sort((a,b)=>a.x-b.x||a.y-b.y);
  function half(list){
   const edge=[];
   for(const p of list){
@@ -2094,7 +2085,7 @@ function viewCentre(ground=false){
 }
 // At very high magnification even a gap inside the outline can fill a phone.
 // Keep a flower, fruit or piece of wood in the middle two thirds of the view.
-const landmarks=works.concat(fruits,crownTip).map(o=>[o.x,o.y,0]);
+const landmarks=works.concat(fruits).map(o=>[o.x,o.y,0]);
 for(const path of paths)for(let i=0;i<path.steps.length;i+=3)landmarks.push(path.steps[i]);
 function keepDetail(u,v,rx,ry){
  if(min(rx,ry)>86)return [u,v];
@@ -2493,10 +2484,28 @@ const profileLeaves=(()=>{
  // Rank all canopy leaves before filtering for comfortable click targets.
  // Grass and loose leaves on the ground never participate in the draw.
  const ranked=leafPaint.slice(canopyStart).map(blade).sort((a,b)=>a.y-b.y);
- const highest=ranked[0];
+ // The highest painted tip and the highest centre belong to different
+ // leaves. Inspect the original artwork only for blades that can reach
+ // above the current tip, using the same transform as printLeaf.
+ let highest,tipX,tipY=Infinity;
+ for(const m of ranked){
+  const [stamp,bx,by]=m.entry;
+  if(by-m.l*(1.08*abs(m.sa)+.37*m.sz*abs(m.ca))>=tipY)continue;
+  const {width:w,height:h}=stamp;
+  const pixels=stamp.getContext('2d').getImageData(0,0,w,h).data;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   if(pixels[(j*w+i)*4+3]<125)continue;
+   const u=((i+.5)/w*1.15-.07)*m.l,v=((j+.5)/h*.72-.35)*m.l*m.sz;
+   const y=by+u*m.sa+v*m.ca;
+   if(y<tipY){highest=m;tipX=bx+u*m.ca-v*m.sa;tipY=y}
+  }
+ }
+ // Aim at the exposed part of the blade above the petals.
+ highest.x+=(tipX-highest.x)*.56;
+ highest.y+=(tipY-highest.y)*.56;
  highest.profile=patron;
  const chosen=[highest];
- const deck=ranked.slice(1,Math.floor(ranked.length*.99)).filter(profileSite);
+ const deck=ranked.slice(0,Math.floor(ranked.length*.99)).filter(m=>m!==highest&&profileSite(m));
  // Shuffle the hiding places, then leave space between nearby targets.
  // Relax spacing on a smaller canopy before giving up a profile.
  for(let i=deck.length-1;i>0;i--){
@@ -2517,6 +2526,7 @@ const profileLeaves=(()=>{
 function drawProfileLeaves(c,s){
  c.save();
  for(const m of profileLeaves){
+  if(m.profile===patron)continue; // Preserve the original overlap at the crown.
   const [x,y]=xy(m.x,m.y),d=m.l*s;
   if(x< -d||y< -d||x>ww+d||y>hh+d)continue;
   const [stamp,bx,by,a,l,sz]=m.entry;
@@ -2532,7 +2542,8 @@ function profileAt(x,y,touch=false){
  let nearest=null,best=Infinity;
  for(const m of profileLeaves){
   const [X,Y]=xy(m.x,m.y),dx=x-X,dy=y-Y,d=s*m.l;
-  const long=max(touch?13:5.2,d*.5+2),wide=max(touch?12:4.75,d*m.sz*.22+2);
+  const crown=m.profile===patron;
+  const long=max(touch?13:5.2,d*(crown ? .30 : .50)+2),wide=max(touch?12:4.75,d*m.sz*.22+2);
   if(abs(dx)>long||abs(dy)>long)continue;
   const d2=dx*dx+dy*dy;
   if(d2<best&&((dx*m.ca+dy*m.sa)/long)**2+((dy*m.ca-dx*m.sa)/wide)**2<=1){nearest=m;best=d2}
@@ -2726,7 +2737,7 @@ function profileCard(leaf){
   card+='<div class="meetLinks">'+outLink('https://dtkduttacontest.github.io/mentors.html','Meet the mentors ↗')+'</div>';
  }
  openPanel('profile',card);
- focusObj(leaf,clamp(3.8/base,2.4,10))
+ focusObj(leaf,p===patron ? 5.5/base : clamp(3.8/base,2.4,10))
 }
 function statusLine(w){
  const e=eventFor(w);
@@ -3697,6 +3708,9 @@ function target(x,y,touch=false){
  let threshold=clamp((nearest?.size||12)*s*.53,touch?11:4.9,small?29:40);
  const grounded=driftAt(x,y,touch);if(grounded)return grounded;
  const leaf=profileAt(x,y,touch);
+ // Only where the patron's blade meets the blossom, keep the flower's
+ // centre clickable and give the exposed tip priority over the petal margin.
+ if(leaf?.profile===patron&&nearest&&dist<=(nearest.size*.44)**2)return nearest;
  if(leaf&&((leaf.x-u)**2+(leaf.y-v)**2<dist||dist*s*s>threshold**2))return leaf;
  if(dist*s*s<=threshold**2)return nearest;
  return closest(x,y)

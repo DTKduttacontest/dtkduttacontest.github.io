@@ -180,20 +180,24 @@ async function run(browser, mobile) {
     const [live,quiet] = await page.evaluate(keys=>works.filter(w=>!keys.includes(w.key)).slice(0,2).map(w=>w.key),[key,unrelated]);
     events.push(fixture(live,1,'accepted',note,true,false),fixture(quiet,1,'accepted',other,false,false));
     await open(false);
-    // Only the patron is fixed. Measure the real canopy independently of
-    // the profile list, including small leaves ineligible for a hit target.
+    // The original crown has two leaves above a blossom. The right-hand
+    // leaf reaches highest at its tip, even though its centre sits lower.
     const crown = await page.evaluate(()=>{
       const heights=leafPaint.slice(canopyStart).map(([,x,y,a,l])=>y+.505*l*sin(a)).sort((a,b)=>a-b);
-      const top=profileLeaves[0];
+      const top=profileLeaves[0],flower=works.reduce((a,b)=>a.y<b.y?a:b);
       return {
-        correct:top.profile===patron && top.y<heights[1] && profileLeaves.every(m=>
+        original:leafPaint.length===17019 && top.entry===leafPaint[9705],
+        correct:top.profile===patron && target(...xy(841.8,42.6),small)===top &&
+          target(...xy(840.5,44.9),small)===top &&
+          target(...xy(flower.x,flower.y),small)===flower && profileLeaves.every(m=>
           m.y<heights[Math.floor(heights.length*.99)] && target(...xy(m.x,m.y),small)===m),
         unique:new Set(profileLeaves.map(m=>m.entry)).size,
         names:new Set(profileLeaves.map(m=>m.profile.name)).size,
         point:xy(top.x,top.y)
       }
     });
-    assert(crown.correct);
+    assert(crown.original,'Use the highest existing blade without adding foliage');
+    assert(crown.correct,'The top leaf and the flower below must both be selectable');
     // Check eligibility with the actual leaves instead of depending on the
     // luck of one draw. The former 20.5-unit buffer excluded this whole band.
     const interior=await page.evaluate(()=>leafPaint.slice(canopyStart).filter(([,bx,by,a,l,sz])=>{
@@ -211,6 +215,15 @@ async function run(browser, mobile) {
     }
     assert.equal(await get('#inside h2').textContent(),'Prof. D.T.K. Dutta');
     await fits();
+    const flowerPoint=await page.evaluate(()=>{
+      const flower=works.reduce((a,b)=>a.y<b.y?a:b);
+      if(target(...xy(834,42),small)===profileLeaves[0])throw Error('The left leaf is separate');
+      return xy(flower.x,flower.y)
+    });
+    if(mobile)await page.touchscreen.tap(...flowerPoint);
+    else await page.mouse.click(...flowerPoint);
+    assert(await page.evaluate(()=>selected===works.reduce((a,b)=>a.y<b.y?a:b)),
+      'The blossom below the patron should still open its question');
     const tested=await page.evaluate(()=>{
       const students=profileLeaves.filter(m=>m.profile.student);
       for(const leaf of students){
