@@ -1,5 +1,5 @@
 /**
- * DTK Dutta Contest mentor-approval mail relay.
+ * D.T.K. Dutta Contest mentor-approval mail relay.
  *
  * This file belongs in a stand-alone Google Apps Script project owned by
  * dtkduttacontest@gmail.com. It is deliberately narrow: it can mail an
@@ -43,10 +43,10 @@ function doPost(event) {
       try {
         MailApp.sendEmail({
           to: CONTEST_EMAIL,
-          subject: 'DTK Dutta Contest: mentor approval code',
+          subject: 'D.T.K. Dutta Contest: mentor approval code',
           body: plainTextEmail(payload),
           htmlBody: htmlEmail(payload),
-          name: 'DTK Dutta Contest',
+          name: 'D.T.K. Dutta Contest',
         });
       } catch (error) {
         // Do not permanently consume a code if Apps Script knows it did not

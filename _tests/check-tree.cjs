@@ -46,7 +46,7 @@ for(const [i,w] of works.entries()){
  assert(captured.includes(esc(w.q))&&captured.includes(esc(w.summary))&&captured.includes('Awaiting mentor review'));assert(!captured.includes('reviewForm'));
  if(w.row){
    setHistory([{key:w.key,status:'accepted',origin:'reading_list',rev:1}]);showWork(w,false);
-   assert(isReviewed(w));assert(captured.includes('Reviewed · DTK Dutta Contest reading list'));assert(!captured.includes('undefined'));
+   assert(isReviewed(w));assert(captured.includes('Reviewed · D.T.K. Dutta Contest reading list'));assert(!captured.includes('undefined'));
    assert(w.method && captured.includes(esc(w.method)));
  }
  const e={key:w.key,status:'accepted',reviewer:'A test mentor',comment:malicious,rev:1,at:'2026-12-20'};

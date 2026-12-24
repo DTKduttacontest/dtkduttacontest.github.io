@@ -1,4 +1,4 @@
-# DTK Dutta Contest portal — deployment checklist
+# D.T.K. Dutta Contest portal — deployment checklist
 
 This folder is an isolated addition to the existing GitHub Pages site. It does
 not replace `index.html`, `contest.html`, `mentors.html`, or `archives.html`.

@@ -235,7 +235,7 @@ async function run(browser, mobile) {
       assert(await page.evaluate(()=>stage.style.cursor===antPointer && tip.hidden));
       await page.mouse.click(...crown.point);
     }
-    assert.equal(await get('#inside h2').textContent(),'Prof. D.T.K. Dutta');
+    assert.equal(await get('#inside h2').textContent(),'Prof. Dhiraj Tapan Kumar Dutta');
     await fits();
     const flowerPoint=await page.evaluate(()=>{
       const flower=works.reduce((a,b)=>a.y<b.y?a:b);

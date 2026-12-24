@@ -1,4 +1,4 @@
-# DTK mentor mail relay
+# D.T.K. Dutta Contest mentor mail relay
 
 This is a deliberately narrow Google Apps Script mail relay for the contest's
 mentor-approval code. It needs no custom domain or third-party email account.

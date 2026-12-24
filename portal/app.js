@@ -388,7 +388,7 @@ async function completeProfile(registration) {
 
 function renderPendingMentor({ approvalEmailSent = true } = {}) {
   const deliveryNotice = approvalEmailSent
-    ? "A single-use approval code has been sent to the DTK Dutta Contest super-admin. Your mentor account will become active only after that code is confirmed inside the portal."
+    ? "A single-use approval code has been sent to the D.T.K. Dutta Contest super-admin. Your mentor account will become active only after that code is confirmed inside the portal."
     : "Your request is saved, but the contest-admin notification did not go through. You can safely request a fresh code below."
   const helpText = approvalEmailSent
     ? "Use this only if 15 minutes have passed or the original code was locked after several incorrect entries."
