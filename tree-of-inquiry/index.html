@@ -937,24 +937,21 @@ body:after{opacity:.36}
 #land.mobile .micActions button,#land.mobile #dictate{min-height:42px}
 
 #panel #inside h2.asideNote{font-size:24px;line-height:1.23;padding:0 20px 0 0}
-#labels{z-index:5}
+#labels{z-index:3;pointer-events:none}
 #labels button{
- position:absolute;display:block;pointer-events:auto;touch-action:none;text-align:center;white-space:pre;line-height:1.04;
- font-family:var(--text);font-weight:600;letter-spacing:-.025em;color:#213f2c;
- transform:translate(-50%,-50%) rotate(var(--tilt));
- text-shadow:0 1px 0 #fffbee;isolation:isolate
+ position:absolute;display:block;pointer-events:none;touch-action:none;
+ color:#ffedac;background:transparent;border:0;box-shadow:none;padding:0
 }
-#labels button::before{
- content:"";position:absolute;z-index:-1;inset:-2px -5px;border-radius:5px;
- background:#fffbed;box-shadow:0 0 5px 2px #fff9e9ce
+#labels svg{display:block;overflow:visible;width:100%;height:100%}
+#labels text{
+ font-family:var(--text);font-weight:400;fill:currentColor;stroke:#3d230ff5;
+ stroke-width:.197em;paint-order:stroke fill;stroke-linejoin:round;
+ pointer-events:visiblePainted;touch-action:none
 }
-#labels .limbFocus{color:#fff9e4;text-shadow:none;font-weight:600}
-#labels .limbFocus::before{background:#234432;box-shadow:0 0 0 1px #fcf8e3bb;inset:-4px -8px;border-radius:6px}
-#labels .root{font:italic 700 22px/1 var(--serif);color:#374931}
-#labels .root.limbFocus{color:#fff9e4}
+#labels .nameHit{fill:none;stroke:none;pointer-events:none;touch-action:none}
+#labels .strong{color:#ffeda7}
+#labels .trunk text{font-style:italic}
 #stage.moving #labels{visibility:hidden}
-#labels .root:not(.limbFocus){text-shadow:0 0 2px #fffbee,0 0 4px #fffbee,0 0 5px #fffbee}
-#labels .root:not(.limbFocus)::before{background:#fdf9eb;box-shadow:0 0 7px 4px #fdf9ebcf}
 @media (max-height:680px){
  #land.mobile:not(.quiet) #zoom{top:58px}
  #land.mobile #brand h1{margin-top:15px}
@@ -967,6 +964,9 @@ body:after{opacity:.36}
 @media(max-width:390px){
  #land.mobile.staff #branchNames{display:none}
  #land.mobile.quiet:not(.near) #nav #guideButton{display:none}
+}
+@media (max-resolution:1.75dppx){
+ #labels text{font-weight:600;stroke-width:.21em}
 }
 </style></head>
 <body>
@@ -2174,37 +2174,6 @@ function visibleBranch(){
  }
  return best
 }
-function splitName(name,limit){
- if(name.length<=limit||!name.includes(' '))return name;
- const breaks=Array.from(name.matchAll(/ /g)).map(v=>v.index).filter(i=>name[i+1]!=='&');
- const mid=breaks.sort((a,b)=>abs(a-name.length/2)-abs(b-name.length/2))[0];
- return mid?name.slice(0,mid)+'\n'+name.slice(mid+1):name
-}
-function nameAnchor(o,parent,root){
- // On the full illustration the six boughs overlap at the trunk.
- // Space their names along the diverging limbs, leaving the crown free.
- if(root){
-  const [u,v,angle]=o==='trunk'?[820,1100,0]:[
-   [330,767,6],[310,400,11],[596,-22,7],
-   [1045,-22,-7],[1280,400,-11],[1290,767,-6]
-  ][o.index];
-  return [...xy(u,v),angle,1]
- }
- const p=o.wood,last=p.at(-1),first=p[0];
- const [u,v,width]=p[Math.floor((p.length-1)*(parent ? .62 : .79))];
- const [x,y]=xy(u,v);
- let angle=Math.atan2(last[1]-first[1],last[0]-first[0])*180/Math.PI;
- if(angle>90)angle-=180;
- if(angle< -90)angle+=180;
- // A short fork often feeds a large fan. Move its name out onto its own fan.
- let dx=0,dy=0;
- if(!parent){
-  for(const w of o.works){dx+=w.x-u;dy+=w.y-v}
-  const step=.86*base*scale/max(1,o.works.length);
-  dx*=step;dy*=step
- }
- return [x+dx,y+dy,clamp(angle,-14,14),width]
-}
 function drawBranchLabels(){
  const available=small&&(!mode||mode==='node'||mode==='trunk')&&(!!mode||scale<21);
  nameButton.hidden=!available;
@@ -2215,84 +2184,251 @@ function drawBranchLabels(){
  branchLayer.replaceChildren();branchBoxes=[];
  if(active)branchTimer=setTimeout(placeBranchLabels,65)
 }
+// The gold trace and the lettering share the sampled centre of each branch.
+// A short fork can continue into one of its own shoots, never a neighbouring one.
+const nameMeasure=document.createElement('canvas').getContext('2d');
+function nameRoutes(o,main){
+ const scalePx=base*scale;
+ const line=o.samples;
+ let routes=[line];
+ if(o.kind==='main')routes=[line.concat(o.leader.samples)];
+ if(o.kind==='fork')routes=o.children.map(t=>line.concat(t.samples));
+ if(o.kind==='topic'||o.kind==='twig'){
+  const ys=o.children?.length?o.children:o.works;
+  if(ys.length)routes=ys.map(t=>{
+   let at=line.length-1;
+   while(at>0&&span(line[at-1],t.join)<span(line[at],t.join))at--;
+   return line.slice(0,at+1).concat(t.samples)
+  })
+ }
+ // Keep enough of an incoming branch for the selected name at a short joint.
+ let prefix=[];
+ if(main&&o.parent){
+  const p=o.parent.samples;
+  let k=0;
+  for(let i=1;i<p.length;i++)if(span(p[i],line[0])<span(p[k],line[0]))k=i;
+  prefix=p.slice(0,k)
+ }
+ return routes.map(route=>{
+  const pts=[],dist=[];
+  let len=0,start=0,end=0;
+  for(const p of prefix.concat(route)){
+   if(pts.length)len+=span(p,pts.at(-1))*scalePx;
+   if(p===line[0])start=len;
+   if(p===line.at(-1))end=len;
+   pts.push(p);dist.push(len)
+  }
+  function point(at){
+   let l=0,h=dist.length-1;
+   while(h-l>1){const m=(l+h)>>1;if(dist[m]>at)h=m;else l=m}
+   const t=clamp((at-dist[l])/(dist[h]-dist[l]||1),0,1);
+   return xy(pts[l][0]+t*(pts[h][0]-pts[l][0]),pts[l][1]+t*(pts[h][1]-pts[l][1]))
+  }
+  return {len,start,end,point}
+ })
+}
+// Use a shallow arc through the ink of the branch. A single smooth baseline
+// keeps individual letters upright even where the scanned bark twists.
+function nameCurve(x,y,angle,bend,length,size,cost){
+ const c=cos(angle),s=sin(angle),r=length*.5;
+ function pos(t){
+  const normal=bend*t*t;
+  return [x+c*r*t-s*normal,y+s*r*t+c*normal]
+ }
+ const dots=[];
+ const count=Math.ceil(length/5);
+ for(let i=0;i<=count;i++)dots.push(pos(2*i/count-1));
+ return {x,y,angle,bend,length,size,cost,dots,pos}
+}
+function nameChoices(o,main,root,room){
+ const name=o.name||trunkTitle,s=base*scale;
+ const fontPx=clamp(ww/390,.86,1.13);
+ let size=root?(main?9.5:8.5):main?(o.kind==='main'?10.3:9.7):o.kind==='fork'?8.5:8.1;
+ if(!main&&!root)size+=clamp((o.wood[0][2]*s-7)/14,-.42,.58);
+ size=clamp(size*fontPx,7,12);
+ nameMeasure.font=(o==='trunk'?'italic ':'')+'400 '+size+'px Lora,Georgia,serif';
+ const natural=nameMeasure.measureText(name).width;
+ const compact=main&&name.length>20&&!root ? .84 : room.busy&&!main ? .88 : 1;
+ const candidates=[];
+ function add(curve){
+  let cost=curve.cost;
+  curve.baseCost=cost;
+  for(const [x,y] of curve.dots){
+   const dx=max(0,4+size*.46-x,x-ww+4+size*.46),dy=max(0,room.top+size*.5-y,y-room.bottom+size*.5);
+   cost+=40*(dx*dx+dy*dy);
+   cost+=room.penalty(x,y);
+  }
+  curve.cost=cost;
+  candidates.push(curve)
+ }
+ if(o==='trunk'){
+  const [x,y]=xy(818,893);
+  add(nameCurve(x,y,0,1.2,natural,size,0))
+ }else{
+  for(const {len,start,end,point} of nameRoutes(o,main)){
+   const extent=max(0,end-start);
+   const wanted=root?[.526,.645,.625,.63,.665,.62][o.index]:main ? .62 : .86;
+   const prefer=start+extent*wanted;
+   const length=natural*compact*clamp((root?extent*(o.index===3 ? .642 : .702):len)/natural,.77,1);
+   const half=length/2;
+   const lo=max(0,root?start+extent*.18:main?start-half*2:start);
+   const hi=min(len,root?end:main?end+half*.75:len);
+   function sample(t){
+    const [x,y]=point(t);
+    if(x<0||x>ww||y<0||y>hh)return;
+    const a=point(t-half),b=point(t+half);
+    let angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+    if(angle>Math.PI/2)angle-=Math.PI;
+    if(angle< -Math.PI/2)angle+=Math.PI;
+    const c=cos(angle),sn=sin(angle);
+    const curve=clamp(((a[1]+b[1]-2*y)*c-(a[0]+b[0]-2*x)*sn)/2,-half*.19,half*.19);
+    const err=max(0,length-span(a,b));
+    const bias=(t-prefer)/max(length,8);
+    let cost=bias*bias*(root?110:main?15:7)+err*err*.035+sn*sn*(root?1:7);
+    if(!main&&!root&&t> end)cost+=min(8,(t-end)*.085);
+    add(nameCurve(x,y,angle,curve,length,size,cost))
+   }
+   for(let t=lo;t<=hi;t+=max(4,(hi-lo)/28))sample(t);
+   sample(clamp(prefer,lo,hi))
+  }
+ }
+ if(!candidates.length){
+  const [x,y]=xy(...o.samples.at(-1));
+  add(nameCurve(x,y,0,0,natural,size,0))
+ }
+ candidates.sort((a,b)=>a.cost-b.cost);
+ // In a very tight fork, shift a baseline by a letter height if the
+ // exact centre line would run across another name or a project fruit.
+ function alternatives(){
+  const centres=[];
+  for(const arc of candidates){
+   if(centres.every(q=>abs(q.x-arc.x)+abs(q.y-arc.y)>5||abs(q.angle-arc.angle)>.28))centres.push(arc);
+   if(centres.length>=20)break
+  }
+  for(const arc of centres){
+   const {x,y,bend,angle,length,baseCost}=arc;
+   for(const sign of [-1,1])for(const d of [1,1.95,2.99]){
+    const v=sign*d*size;
+    add(nameCurve(x-v*sin(angle),y+v*cos(angle),angle,bend,length,size,baseCost+65*d));
+    if(!main){
+     const tilt=angle*.72;
+     add(nameCurve(x-v*sin(tilt),y+v*cos(tilt),tilt,bend*.7,length*.9,size,baseCost+85*d+25))
+    }
+   }
+  }
+  candidates.sort((a,b)=>a.cost-b.cost)
+ }
+ return {o,main,name,candidates,alternatives}
+}
+function fitNames(entries){
+ // Leave an open gap between arcs, measured along the glyphs rather than
+ // the large rectangles surrounding sloping type.
+ function choose(entry){
+  let score=Infinity,pick;
+  for(const arc of entry.candidates){
+   let cost=arc.cost;
+   if(cost>=score)break;
+   for(const other of entries){
+    if(entry===other||!other.arc)continue;
+    const b=other.arc,gap=(arc.size+b.size)*.5+1.6;
+    if(abs(arc.x-b.x)+abs(arc.y-b.y)>(arc.length+b.length)*.77+gap*2)continue;
+    let dist=gap*gap;
+    for(const p of arc.dots){
+     for(const q of b.dots){
+      const dx=p[0]-q[0];
+      if(dx>gap||dx< -gap)continue;
+      const dy=p[1]-q[1],dd=dx*dx+dy*dy;
+      if(dd<dist)dist=dd
+     }
+    }
+    if(dist<gap*gap)cost+=1600+(gap*gap-dist)*18;
+    if(cost>=score)break
+   }
+   if(cost<score){score=cost;pick=arc}
+  }
+  if(score>65&&entry.alternatives){
+   entry.alternatives();entry.alternatives=null;
+   return choose(entry)
+  }
+  entry.arc=pick
+ }
+ const order=entries.slice().sort((a,b)=>a.candidates.length-b.candidates.length);
+ for(let i=0;i<3;i++){
+  let changed=false;
+  for(const entry of order){
+   const old=entry.arc;
+   choose(entry);
+   if(old!==entry.arc)changed=true
+  }
+  if(!changed)break
+ }
+}
+function letterOnWood(entry,index){
+ const {o,name,main,arc}=entry;
+ const {x,y,bend,size,length,angle,pos}=arc;
+ const ns='http://www.w3.org/2000/svg';
+ const b=document.createElement('button');
+ b.type='button';b.setAttribute('aria-label',name);
+ b.className=(main?'strong ':'')+(o==='trunk'?'trunk':'');
+ b.onclick=e=>{
+  if(e.detail){
+   const {clientX:x,clientY:y}=e,s=base*scale;
+   const art=fruitAt(W/2+(x-cx)/s,H/2+(y-cy)/s,s)||profileAt(x,y);
+   if(art)return navigate(art)
+  }
+  navigate(o)
+ };
+ const w=abs(cos(angle))*length+size,h=abs(sin(angle))*length+size;
+ b.style.cssText='left:'+(x-w/2)+'px;top:'+(y-h/2)+'px;width:'+w+'px;height:'+h+'px';
+ const svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('aria-hidden','true');svg.setAttribute('viewBox',[x-w/2,y-h/2,w,h].join(' '));
+ const path=document.createElementNS(ns,'path'),id='veinName'+index;
+ path.id=id;path.setAttribute('class','nameHit');
+ const pad=1+9/length;
+ const ctrl=[x+sin(angle)*bend*pad*pad,y-cos(angle)*bend*pad*pad];
+ path.setAttribute('d','M'+pos(-pad)+'Q'+ctrl+' '+pos(pad));
+
+ const text=document.createElementNS(ns,'text');
+ text.setAttribute('font-size',size);
+ text.setAttribute('dy',size*.33);
+ text.setAttribute('text-anchor','middle');
+ text.setAttribute('textLength',length);
+ text.setAttribute('lengthAdjust','spacingAndGlyphs');
+ const words=document.createElementNS(ns,'textPath');
+ words.setAttribute('href','#'+id);
+ words.setAttribute('startOffset','50%');words.textContent=name;
+ text.append(words);svg.append(path,text);b.append(svg);branchLayer.append(b);
+ return {b,x,y,o,arc}
+}
 function placeBranchLabels(){
  const parent=visibleBranch(),root=parent==='trunk';
  if(!parent||!branchKey||branchLayer.childElementCount)return;
  const list=[parent,...(root?groves:parent.children||[])];
- const bottom=mode?panel.getBoundingClientRect().top:!land.classList.contains('quiet')?el('guide').getBoundingClientRect().top:hh-64;
- const top=land.classList.contains('near')?el('nav').getBoundingClientRect().bottom+7:el('brand').getBoundingClientRect().bottom+6;
- const tight=bottom-top<260&&list.length>=8;
- const ratio=clamp(min(ww/390,(bottom-top)/310),.85,1.23);
- const entries=list.map(o=>{
-  const main=o===parent,primary=main&&(!root||!!mode);
-  let [x,y,a,w]=nameAnchor(o,main,root);
-  if(root&&o==='trunk'&&y>bottom-18)y=xy(820,777)[1];
-  if(root&&[2,3].includes(o.index)){
-   const dx=clamp(ww*.176,55,115);
-   x=cx+(o.index===2?-dx:dx);y=max(y,top+22)
-  }
-  if(tight)a*=.42;
-  const b=document.createElement('button');
-  b.type='button';
-  b.className=(o==='trunk'?'root ':'')+(primary?'limbFocus':'');
-  b.textContent=splitName(o.name||trunkTitle,root?12:16);
-  b.style.setProperty('--tilt',a+'deg');
-  const size=root?(main?22:14):main?17:clamp(12.3+w*.085,12.5,14);
-  b.style.fontSize=max(12,size*ratio).toFixed(1)+'px';
-  b.onclick=()=>navigate(o);branchLayer.append(b);
-  return {o,b,x,y,a,main}
- });
- const obstacles=[...fruits,...profileLeaves].map(w=>[...xy(w.x,w.y),w.kind==='fruit'?fruitSize(w,base*scale)*.5:4,w.profile===patron]);
- if(!mode&&!guideDismissed&&scale<=overviewZoom){
-  for(const button of el('zoom').querySelectorAll('button')){
-   const box=button.getBoundingClientRect();
-   if(box.width)obstacles.push([box.x+box.width/2,box.y+box.height/2,box.width/2])
+ const room={
+  busy:list.length>=9,
+  top:(land.classList.contains('near')?el('nav'):el('brand')).getBoundingClientRect().bottom+4,
+  bottom:(mode?panel.getBoundingClientRect().top:!land.classList.contains('quiet')?el('guide').getBoundingClientRect().top:hh-60)-5,
+  avoid:fruits.map(w=>[...xy(w.x,w.y),fruitSize(w,base*scale)*.47+4,48])
+   .concat(profileLeaves.map(w=>[...xy(w.x,w.y),6,w.profile===patron?40:1.5]))
+ };
+ if(!root&&base*scale>.95){
+  for(const w of works){
+   const [x,y]=xy(w.x,w.y);
+   if(x>0&&x<ww&&y>0&&y<room.bottom&&disclosed(w))room.avoid.push([x,y,flowerDiameter(w,base*scale)*.42+3,.44])
   }
  }
- for(const item of entries){
-  const {b,a}=item,rad=abs(a)*Math.PI/180,u=b.offsetWidth/2,v=b.offsetHeight/2;
-  item.hw=u*cos(rad)+v*sin(rad)+(tight?5:7);
-  item.hh=v*cos(rad)+u*sin(rad)+(tight?3:5)
+ // Rasterise the small exclusion zones once per settled camera.
+ const stride=Math.ceil(ww/2)+1,ny=Math.ceil(room.bottom/2)+1;
+ const ink=new Float32Array(stride*ny);
+ for(const [u,v,r,weight] of room.avoid){
+  for(let y=max(0,Math.floor((v-r)/2));y<ny&&2*y<=v+r;y++)
+   for(let x=max(0,Math.floor((u-r)/2));x<stride&&2*x<=u+r;x++)
+    ink[y*stride+x]+=max(0,r-hypot(x*2-u,y*2-v))*weight
  }
- // Place long names first on narrow screens, while retaining the reading order.
- const order=tight?[entries[0],...entries.slice(1).sort((a,b)=>b.hw*b.hh-a.hw*a.hh)]:entries;
- for(const item of order){
-  const {x,y,hw,hh:h,b}=item;
-  const x0=clamp(x,hw+5,ww-hw-5),y0=clamp(y,top+h,bottom-h-6);
-  let best,score=Infinity;
-  // Prefer the nearest clear position. Avoid obscuring project fruit and the
-  // people hidden in the foliage. Keep space between neighbouring names.
-  function tryAt(px,py){
-   if(px<hw+3||px>ww-hw-3||py<top+h-1||py>bottom-h-5)return;
-   let cost=((px-x0)**2+(py-y0)**2)*(root?4:1);
-   if(cost>=score)return;
-   for(const other of branchBoxes){
-    let dx=hw+other.hw-abs(other.x-px),dy=h+other.hh-abs(other.y-py);
-    if(dx>0&&dy>0)cost+=1e6+dx*dy*1000
-   }
-   if(cost>=score)return;
-   for(const [tx,ty,r,crown] of obstacles){
-    const dx=max(0,abs(tx-px)-hw+3),dy=max(0,abs(ty-py)-h+2);
-    if(crown&&dx*dx+dy*dy<81)cost+=400000;
-    if((tx-px)**2+(ty-py)**2<(r+4)**2)cost+=60000;
-    if(dx*dx+dy*dy<r*r)cost+=r>5?(root?1950:4500):(root?290:490)
-   }
-   if(cost>=score)return;
-   const s=base*scale;
-   if(!root&&flowerAt(W/2+(px-cx)/s,H/2+(py-cy)/s,s))cost+=400;
-   if(cost<score){score=cost;best=[px,py]}
-  }
-  tryAt(x0,y0);
-  for(let r=5;r*r<score&&r<max(ww,hh);r+=5){
-   for(let i=-r;i<=r;i+=5)for(const s of [-r,r]){
-    tryAt(x0+s,y0+i);tryAt(x0+i,y0+s)
-   }
-  }
-  const [left,mid]=best||[x0,y0];
-  b.style.left=left+'px';b.style.top=mid+'px';
-  item.x=left;item.y=mid;branchBoxes.push(item)
- }
- branchBoxes=entries
+ room.penalty=(x,y)=>ink[Math.round(y/2)*stride+Math.round(x/2)]||0;
+ const entries=list.map(o=>nameChoices(o,o===parent,root,room));
+ fitNames(entries);
+ branchBoxes=entries.map(letterOnWood)
 }
 function refreshNames(){if(small){branchKey='';drawBranchLabels()}}
 document.fonts.ready.then(refreshNames);
@@ -2497,7 +2633,14 @@ function frame(o,animate=true){
  let pts=o.works.concat(o.children||[],hanging.filter(f=>vein(f,o)));
  let x=pts.map(w=>w.x).filter(Number.isFinite),y=pts.map(w=>w.y).filter(Number.isFinite);
  if(small){
-  const end=o.wood.at(-1);x.push(end[0]);y.push(end[1])
+  // If a fruit sits directly at the fork, include more of the incoming limb.
+  if(o.kind==='fork'&&hanging.some(f=>hypot(f.x-o.join[0],f.y-o.join[1])<40)){
+   const lead=clamp(138-span(o.join,o.wood.at(-1)),23,104);
+   let i=o.seat;
+   while(i>0&&span(o.g.wood[i],o.join)<lead)i--;
+   const p=o.g.wood[i];x.push(p[0]);y.push(p[1])
+  }
+  for(const p of [o.wood.at(-1),o.wood[Math.floor(o.wood.length*.58)]]){x.push(p[0]);y.push(p[1])}
  }
  let pad=o.kind==='main'?105:o.kind==='fork'?88:o.kind==='topic'?65:54;
  let width=max(...x)-min(...x)+pad,height=max(...y)-min(...y)+pad;
