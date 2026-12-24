@@ -937,6 +937,37 @@ body:after{opacity:.36}
 #land.mobile .micActions button,#land.mobile #dictate{min-height:42px}
 
 #panel #inside h2.asideNote{font-size:24px;line-height:1.23;padding:0 20px 0 0}
+#labels{z-index:5}
+#labels button{
+ position:absolute;display:block;pointer-events:auto;touch-action:none;text-align:center;white-space:pre;line-height:1.04;
+ font-family:var(--text);font-weight:600;letter-spacing:-.025em;color:#213f2c;
+ transform:translate(-50%,-50%) rotate(var(--tilt));
+ text-shadow:0 1px 0 #fffbee;isolation:isolate
+}
+#labels button::before{
+ content:"";position:absolute;z-index:-1;inset:-2px -5px;border-radius:5px;
+ background:#fffbed;box-shadow:0 0 5px 2px #fff9e9ce
+}
+#labels .limbFocus{color:#fff9e4;text-shadow:none;font-weight:600}
+#labels .limbFocus::before{background:#234432;box-shadow:0 0 0 1px #fcf8e3bb;inset:-4px -8px;border-radius:6px}
+#labels .root{font:italic 700 22px/1 var(--serif);color:#374931}
+#labels .root.limbFocus{color:#fff9e4}
+#stage.moving #labels{visibility:hidden}
+#labels .root:not(.limbFocus){text-shadow:0 0 2px #fffbee,0 0 4px #fffbee,0 0 5px #fffbee}
+#labels .root:not(.limbFocus)::before{background:#fdf9eb;box-shadow:0 0 7px 4px #fdf9ebcf}
+@media (max-height:680px){
+ #land.mobile:not(.quiet) #zoom{top:58px}
+ #land.mobile #brand h1{margin-top:15px}
+ #land.mobile #guide p#guideText{margin:4px 0 6px;line-height:1.16;font-size:13px}
+ #land.mobile #guide{padding:9px 12px;bottom:34px}
+ #land.mobile #guide #start{height:31px}
+}
+#nav #branchNames{width:39px;padding:0;font:700 21px/1 var(--serif);letter-spacing:-.04em}
+#nav #branchNames[aria-pressed="false"]{text-decoration:line-through;text-decoration-thickness:1.5px}
+@media(max-width:390px){
+ #land.mobile.staff #branchNames{display:none}
+ #land.mobile.quiet:not(.near) #nav #guideButton{display:none}
+}
 </style></head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -959,7 +990,7 @@ body:after{opacity:.36}
 <p>Enable JavaScript to explore the tree, or <a href="https://dtkduttacontest.github.io/archives.html">read the student reports</a>.</p></noscript>
 <div id="loadingGate" role="status"><div>Opening the Tree of Inquiry…</div></div><main id="land" inert>
 <div id="stage" aria-label="Zoomable botanical tree. Use the index for keyboard exploration." tabindex="0">
-<div id="plate"><svg id="trace" aria-hidden="true" viewBox="0 0 1600 1060" preserveAspectRatio="none"><path id="halo"/><path id="thread"/></svg></div><canvas aria-hidden="true" id="leafDetail" hidden></canvas><canvas aria-hidden="true" id="blossoms"></canvas><div id="marks"></div>
+<div id="plate"><svg id="trace" aria-hidden="true" viewBox="0 0 1600 1060" preserveAspectRatio="none"><path id="halo"/><path id="thread"/></svg></div><canvas aria-hidden="true" id="leafDetail" hidden></canvas><canvas aria-hidden="true" id="blossoms"></canvas><div id="marks"></div><div id="labels" role="group" aria-label="Branches"></div>
 </div>
 <header id="brand">
 <div class="byline"><span class="logoSpace" aria-hidden="true"></span><a href="https://dtkduttacontest.github.io/" title="Return to the contest website">DTK Dutta Contest</a></div>
@@ -968,6 +999,7 @@ body:after{opacity:.36}
 <nav id="nav">
 <button id="switchView" title="Back to the mentor portal" hidden><svg aria-hidden="true"><use href="#leaf"/></svg><span id="switchText"></span></button>
 <button id="queueBtn" aria-label="Flower reviews" title="Flower reviews" hidden><svg aria-hidden="true"><use href="#check"/></svg><span>Reviews</span></button>
+<button id="branchNames" type="button" aria-label="Branch names" aria-pressed="true" title="Hide branch names" hidden>Aa</button>
 <button id="guideButton" aria-label="How to explore" title="How to explore"><svg><use href="#help"/></svg></button>
 <button id="indexButton" aria-label="Index"><svg><use href="#book"/></svg><span>Index</span></button>
 <button id="pinButton"><svg><use href="#pin"/></svg><span>Pinned</span><b id="count">0</b></button>
@@ -2042,7 +2074,7 @@ syncPins();
 function layout(reset=false){
  panAim=null;
  let p=plate.getBoundingClientRect();ww=stage.clientWidth;hh=stage.clientHeight;small=ww/hh<1.04||(ww<=760&&hh>580);
- land.classList.toggle('mobile',small);
+ land.classList.toggle('mobile',small);branchGuide();
  let pad=small?6:Math.max(18,.022*ww),left=small?pad:Math.min(ww*.248+max(0,(1030-ww)*.15),404),top=small?clamp(hh*.155,95,145):max(28,hh*.038),bottom=small?clamp(hh*.292,267,286):max(hh*.081,61);
  if(!small&&hh<=580){left=max(left,min(232,ww*.36)+21);top=45;bottom=49}
  base=min((ww-left-pad)/W,(hh-top-bottom)/H);
@@ -2108,6 +2140,167 @@ function refine(){
   detailLayer.hidden=twigView.hidden=false;fine.canvas.style.visibility=shoots.canvas.style.visibility='hidden'
  },80)
 }
+// Phone branch names. The drawing and these names share one camera and one tree.
+const branchLayer=el('labels');
+const nameButton=el('branchNames');
+let showNames=true,branchKey='',branchTimer,branchBoxes=[];
+function branchGuide(){
+ el('guideText').textContent=small&&showNames?
+  'Tap a branch name to explore or Aa to hide names. Flowers open questions. Fruits open student projects.':
+  'Pick a flower for a question or a fruit for a student project. Explore the ground, too.'
+}
+nameButton.onclick=()=>{
+ showNames=!showNames;
+ nameButton.setAttribute('aria-pressed',String(showNames));
+ nameButton.title=showNames?'Hide branch names':'Show branch names';
+ branchGuide();drawBranchLabels()
+};
+function frameTrunk(animate=true){
+ const floor=panel.getBoundingClientRect().top;
+ const k=clamp((floor-90)/(base*H),.7,1);
+ move(ww/2,(floor+42)/2,k,animate)
+}
+function visibleBranch(){
+ if(mode==='node')return detail;
+ if(mode==='trunk'||scale<1.8)return 'trunk';
+ // Free zoom has no open card. Follow the part the reader has centred.
+ const tier=scale<3.6?groves:scale<8?forks:fields;
+ let best,distance=Infinity;
+ for(const o of tier){
+  for(const w of o.works){
+   const [x,y]=xy(w.x,w.y),d=(x-ww/2)**2+(y-hh/2)**2;
+   if(d<distance){distance=d;best=o}
+  }
+ }
+ return best
+}
+function splitName(name,limit){
+ if(name.length<=limit||!name.includes(' '))return name;
+ const breaks=Array.from(name.matchAll(/ /g)).map(v=>v.index).filter(i=>name[i+1]!=='&');
+ const mid=breaks.sort((a,b)=>abs(a-name.length/2)-abs(b-name.length/2))[0];
+ return mid?name.slice(0,mid)+'\n'+name.slice(mid+1):name
+}
+function nameAnchor(o,parent,root){
+ // On the full illustration the six boughs overlap at the trunk.
+ // Space their names along the diverging limbs, leaving the crown free.
+ if(root){
+  const [u,v,angle]=o==='trunk'?[820,1100,0]:[
+   [330,767,6],[310,400,11],[596,-22,7],
+   [1045,-22,-7],[1280,400,-11],[1290,767,-6]
+  ][o.index];
+  return [...xy(u,v),angle,1]
+ }
+ const p=o.wood,last=p.at(-1),first=p[0];
+ const [u,v,width]=p[Math.floor((p.length-1)*(parent ? .62 : .79))];
+ const [x,y]=xy(u,v);
+ let angle=Math.atan2(last[1]-first[1],last[0]-first[0])*180/Math.PI;
+ if(angle>90)angle-=180;
+ if(angle< -90)angle+=180;
+ // A short fork often feeds a large fan. Move its name out onto its own fan.
+ let dx=0,dy=0;
+ if(!parent){
+  for(const w of o.works){dx+=w.x-u;dy+=w.y-v}
+  const step=.86*base*scale/max(1,o.works.length);
+  dx*=step;dy*=step
+ }
+ return [x+dx,y+dy,clamp(angle,-14,14),width]
+}
+function drawBranchLabels(){
+ const available=small&&(!mode||mode==='node'||mode==='trunk')&&(!!mode||scale<21);
+ nameButton.hidden=!available;
+ const active=showNames&&available;
+ const key=active?[mode,detail?.kind,detail?.index,guideDismissed,ww,hh,cx,cy,scale].join('/'):'';
+ if(key===branchKey)return;
+ branchKey=key;clearTimeout(branchTimer);
+ branchLayer.replaceChildren();branchBoxes=[];
+ if(active)branchTimer=setTimeout(placeBranchLabels,65)
+}
+function placeBranchLabels(){
+ const parent=visibleBranch(),root=parent==='trunk';
+ if(!parent||!branchKey||branchLayer.childElementCount)return;
+ const list=[parent,...(root?groves:parent.children||[])];
+ const bottom=mode?panel.getBoundingClientRect().top:!land.classList.contains('quiet')?el('guide').getBoundingClientRect().top:hh-64;
+ const top=land.classList.contains('near')?el('nav').getBoundingClientRect().bottom+7:el('brand').getBoundingClientRect().bottom+6;
+ const tight=bottom-top<260&&list.length>=8;
+ const ratio=clamp(min(ww/390,(bottom-top)/310),.85,1.23);
+ const entries=list.map(o=>{
+  const main=o===parent,primary=main&&(!root||!!mode);
+  let [x,y,a,w]=nameAnchor(o,main,root);
+  if(root&&o==='trunk'&&y>bottom-18)y=xy(820,777)[1];
+  if(root&&[2,3].includes(o.index)){
+   const dx=clamp(ww*.176,55,115);
+   x=cx+(o.index===2?-dx:dx);y=max(y,top+22)
+  }
+  if(tight)a*=.42;
+  const b=document.createElement('button');
+  b.type='button';
+  b.className=(o==='trunk'?'root ':'')+(primary?'limbFocus':'');
+  b.textContent=splitName(o.name||trunkTitle,root?12:16);
+  b.style.setProperty('--tilt',a+'deg');
+  const size=root?(main?22:14):main?17:clamp(12.3+w*.085,12.5,14);
+  b.style.fontSize=max(12,size*ratio).toFixed(1)+'px';
+  b.onclick=()=>navigate(o);branchLayer.append(b);
+  return {o,b,x,y,a,main}
+ });
+ const obstacles=[...fruits,...profileLeaves].map(w=>[...xy(w.x,w.y),w.kind==='fruit'?fruitSize(w,base*scale)*.5:4,w.profile===patron]);
+ if(!mode&&!guideDismissed&&scale<=overviewZoom){
+  for(const button of el('zoom').querySelectorAll('button')){
+   const box=button.getBoundingClientRect();
+   if(box.width)obstacles.push([box.x+box.width/2,box.y+box.height/2,box.width/2])
+  }
+ }
+ for(const item of entries){
+  const {b,a}=item,rad=abs(a)*Math.PI/180,u=b.offsetWidth/2,v=b.offsetHeight/2;
+  item.hw=u*cos(rad)+v*sin(rad)+(tight?5:7);
+  item.hh=v*cos(rad)+u*sin(rad)+(tight?3:5)
+ }
+ // Place long names first on narrow screens, while retaining the reading order.
+ const order=tight?[entries[0],...entries.slice(1).sort((a,b)=>b.hw*b.hh-a.hw*a.hh)]:entries;
+ for(const item of order){
+  const {x,y,hw,hh:h,b}=item;
+  const x0=clamp(x,hw+5,ww-hw-5),y0=clamp(y,top+h,bottom-h-6);
+  let best,score=Infinity;
+  // Prefer the nearest clear position. Avoid obscuring project fruit and the
+  // people hidden in the foliage. Keep space between neighbouring names.
+  function tryAt(px,py){
+   if(px<hw+3||px>ww-hw-3||py<top+h-1||py>bottom-h-5)return;
+   let cost=((px-x0)**2+(py-y0)**2)*(root?4:1);
+   if(cost>=score)return;
+   for(const other of branchBoxes){
+    let dx=hw+other.hw-abs(other.x-px),dy=h+other.hh-abs(other.y-py);
+    if(dx>0&&dy>0)cost+=1e6+dx*dy*1000
+   }
+   if(cost>=score)return;
+   for(const [tx,ty,r,crown] of obstacles){
+    const dx=max(0,abs(tx-px)-hw+3),dy=max(0,abs(ty-py)-h+2);
+    if(crown&&dx*dx+dy*dy<81)cost+=400000;
+    if((tx-px)**2+(ty-py)**2<(r+4)**2)cost+=60000;
+    if(dx*dx+dy*dy<r*r)cost+=r>5?(root?1950:4500):(root?290:490)
+   }
+   if(cost>=score)return;
+   const s=base*scale;
+   if(!root&&flowerAt(W/2+(px-cx)/s,H/2+(py-cy)/s,s))cost+=400;
+   if(cost<score){score=cost;best=[px,py]}
+  }
+  tryAt(x0,y0);
+  for(let r=5;r*r<score&&r<max(ww,hh);r+=5){
+   for(let i=-r;i<=r;i+=5)for(const s of [-r,r]){
+    tryAt(x0+s,y0+i);tryAt(x0+i,y0+s)
+   }
+  }
+  const [left,mid]=best||[x0,y0];
+  b.style.left=left+'px';b.style.top=mid+'px';
+  item.x=left;item.y=mid;branchBoxes.push(item)
+ }
+ branchBoxes=entries
+}
+function refreshNames(){if(small){branchKey='';drawBranchLabels()}}
+document.fonts.ready.then(refreshNames);
+if(window.ResizeObserver){
+ const namesObserver=new ResizeObserver(refreshNames);
+ namesObserver.observe(el('guide'));namesObserver.observe(panel)
+}
+
 function render(){
  if(visit){
   const [u,v]=xy(visit.bed.x,visit.bed.y);
@@ -2123,6 +2316,7 @@ function render(){
  el('pct').textContent=Math.round(scale*100)+'%';
  el('zoomOut').disabled=scale<=.701;el('zoomIn').disabled=scale>=maxZoom()-.01;
  drawFlowers();
+ drawBranchLabels();
  for(let o of marks){
  let [x,y]=xy(o.x,o.y),d=fruitSize(o,s);
  let b=o.btn;b.hidden=x<-d||x>ww+d||y<-d||y>hh+d;
@@ -2302,6 +2496,9 @@ function nodeRow(o){
 function frame(o,animate=true){
  let pts=o.works.concat(o.children||[],hanging.filter(f=>vein(f,o)));
  let x=pts.map(w=>w.x).filter(Number.isFinite),y=pts.map(w=>w.y).filter(Number.isFinite);
+ if(small){
+  const end=o.wood.at(-1);x.push(end[0]);y.push(end[1])
+ }
  let pad=o.kind==='main'?105:o.kind==='fork'?88:o.kind==='topic'?65:54;
  let width=max(...x)-min(...x)+pad,height=max(...y)-min(...y)+pad;
  let room=small?ww:ww-panel.getBoundingClientRect().right;
@@ -2389,7 +2586,7 @@ function showFruit(f){
 const trunkTitle='Philosophy';
 function showTrunk(){
  selected=detail=null;
- openPanel('trunk',over('At the roots')+heading(trunkTitle)+'<p>How do we know what we think we know? If two neighbours remember the same street differently, what would count as evidence? Which voices might we be missing?</p><p class="explain">Follow six main branches through '+forks.length+' smaller branches to '+fields.length+' topics. Flowers are questions to investigate. Fruits are student projects.</p>'+groves.map(nodeRow).join(''));focusObj({x:819,y:730},1.49)
+ openPanel('trunk',over('At the roots')+heading(trunkTitle)+'<p>How do we know what we think we know? If two neighbours remember the same street differently, what would count as evidence? Which voices might we be missing?</p><p class="explain">Follow six main branches through '+forks.length+' smaller branches to '+fields.length+' topics. Flowers are questions to investigate. Fruits are student projects.</p>'+groves.map(nodeRow).join(''));small?frameTrunk():focusObj({x:819,y:730},1.49)
 }
 function sources(){
  return reviewExplanation()+'<h3>How we chose papers</h3><p>The original 1,000 questions each start with a published article. We looked for a question students could investigate locally and an abstract that explains what researchers studied and how. We used Crossref, OpenAlex and publisher or repository records.</p><p>These short accounts draw on abstracts. We wrote each question to help you explore the study and take it in a direction of your own.</p><h3>Neighbourhood reading list</h3><p>Our earlier reading list contributed 34 questions about cities, neighbourhoods and everyday life. Each card identifies the text, abstract or other source used for the synopsis. These readings include articles, books and conference papers. The two screening checks below apply only to the original 1,000 articles.</p><button class="inlineLink" data-act="reading">Browse the reading list</button><h3>Two checks</h3><p><b>'+matched+' papers meet both.</b> The others are available for closer review. These checks say little about the quality of a particular method or argument.</p><p><b>Citations.</b> '+works.filter(w=>w.pct>=75).length+' papers reached the 75th percentile in OpenAlex for the same year, subfield and type of work. The percentile counts citations in the year of publication and the next three years. Recent papers have had less time. The separate citation total covers all years.</p><p><b>Journals.</b> '+works.filter(coreCheck).length+' papers appeared in a journal listed in CWTS Core and also in the Norwegian Register at level 1 or 2, or Finland’s Publication Forum at level 1, 2 or 3.</p><div class="smalltext">December 2026 pilot data. Journal lists and citations can change. See the OpenAlex notes on '+outLink('https://help.openalex.org/data/works/attributes/','citation measures')+' and '+outLink('https://help.openalex.org/data/sources/','journal lists')+'.</div><button class="primary" data-act="review">Review the other '+(works.length-readingList.length-matched)+' papers</button>'
@@ -2810,7 +3007,7 @@ function adaptTree(){
  pins=pins.filter(id=>visible.some(w=>w.id===id));syncPins();
  el('pinkCount').textContent=fmt(pink)+' awaiting review';
  el('yellowCount').textContent=fmt(reviewedCount)+' reviewed';
- el('guideText').textContent='Pick a flower for a question or a fruit for a student project. Explore the ground, too.';
+ branchGuide();
  el('flowerIcon').src=blooms[2];el('reviewIcon').src=yellowBlooms[2];
  
  land.classList.toggle('staff',staffMode);
@@ -2819,7 +3016,7 @@ function adaptTree(){
  el('switchText').textContent=staffMode?(PREVIEW?'Visitor view':'Portal'):'Mentor preview';
  el('switchView').setAttribute('aria-label',el('switchText').textContent);
  el('start').textContent=staffMode?'Review flowers':'Pick a flower for me';
- if(base)render()
+ branchKey='';if(base)render()
 }
 function pickWork(){
  const a=publicWorks();if(!a.length)return notify('No questions available right now.');
@@ -3892,6 +4089,6 @@ document.addEventListener('keydown',e=>{
  if(e.key==='0')home();
  if(e.target===stage&&e.key.startsWith('Arrow')){e.preventDefault();cancel();clearHover();pan(e.key==='ArrowLeft'?74:e.key==='ArrowRight'?-74:0,e.key==='ArrowUp'?74:e.key==='ArrowDown'?-74:0)}
 });
-window.addEventListener('resize',()=>{cancel();layout();if(detail)frame(detail,false)});
+window.addEventListener('resize',()=>{cancel();layout();if(detail)frame(detail,false);else if(small&&mode==='trunk')frameTrunk(false)});
 layout(true);startReviews();
 </script></body></html>
