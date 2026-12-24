@@ -180,6 +180,102 @@ async function run(browser, mobile) {
     const [live,quiet] = await page.evaluate(keys=>works.filter(w=>!keys.includes(w.key)).slice(0,2).map(w=>w.key),[key,unrelated]);
     events.push(fixture(live,1,'accepted',note,true,false),fixture(quiet,1,'accepted',other,false,false));
     await open(false);
+    // The original crown has two leaves above a blossom. The right-hand
+    // leaf reaches highest at its tip, even though its centre sits lower.
+    const crown = await page.evaluate(()=>{
+      const top=profileLeaves[0],flower=works.reduce((a,b)=>a.y<b.y?a:b);
+      return {
+        original:leafPaint.length===17019 && top.entry===leafPaint[9705],
+        correct:top.profile===patron && target(...xy(841.8,42.6),small)===top &&
+          target(...xy(flower.x,flower.y),small)===flower,
+        unique:new Set(profileLeaves.map(m=>m.entry)).size,
+        names:new Set(profileLeaves.map(m=>m.profile.name)).size,
+        point:xy(top.x,top.y)
+      }
+    });
+    assert(crown.original,'Use the highest existing blade without adding foliage');
+    assert(crown.correct,'The top leaf and the flower below must both be selectable');
+    // No blanket gaps around the crown, fruit, wood, edges, or bottom branches.
+    // Exercise the allocation directly so the assertions do not depend on luck.
+    const coverage=await page.evaluate(()=>{
+      const pool=profileLeaves.slice(),top=pool[0];
+      const available=canopyLeaves.length===leafPaint.length-canopyStart &&
+        canopyLeaves.every((m,i)=>m.entry===leafPaint[canopyStart+i]);
+      const samples=[m=>m.l<10,m=>m.sz<.8,m=>m.y>845,m=>m.x<36,
+        m=>m.entry!==top.entry&&hypot(m.x-top.x,m.y-top.y)<16,
+        m=>fruits.some(f=>hypot(f.x-m.x,f.y-m.y)<18),
+        m=>works.some(w=>hypot(w.x-m.x,w.y-m.y)<7)];
+      const choices=samples.map(test=>{
+        for(const m of canopyLeaves)if(test(m)){
+          const leaf=exposedBlade(m);
+          if(leaf)return leaf
+        }
+      });
+      const check=leaf=>{
+        if(!leaf)return false;
+        focusObj(leaf,leaf.focus/base,false);
+        const p=xy(leaf.x,leaf.y);
+        return target(...p,false)===leaf&&target(...p,true)===leaf
+      };
+      const actual=pool.every(check);
+      const sampled=choices.every(leaf=>{
+        profileLeaves.splice(0,profileLeaves.length,leaf);
+        return check(leaf)
+      });
+      profileLeaves.splice(0,profileLeaves.length,...pool);
+      home();
+      return available&&actual&&sampled
+    });
+    assert(coverage,'Every exposed blade can be a target, including small and crowded leaves');
+    assert.equal(crown.unique,31);
+    assert.equal(crown.names,crown.unique);
+    if(mobile)await page.touchscreen.tap(...crown.point);
+    else {
+      await page.mouse.move(...crown.point);
+      assert(await page.evaluate(()=>stage.style.cursor===antPointer && tip.hidden));
+      await page.mouse.click(...crown.point);
+    }
+    assert.equal(await get('#inside h2').textContent(),'Prof. D.T.K. Dutta');
+    await fits();
+    const flowerPoint=await page.evaluate(()=>{
+      const flower=works.reduce((a,b)=>a.y<b.y?a:b);
+      if(target(...xy(834,42),small)===profileLeaves[0])throw Error('The left leaf is separate');
+      return xy(flower.x,flower.y)
+    });
+    if(mobile)await page.touchscreen.tap(...flowerPoint);
+    else await page.mouse.click(...flowerPoint);
+    assert(await page.evaluate(()=>selected===works.reduce((a,b)=>a.y<b.y?a:b)),
+      'The blossom below the patron should still open its question');
+    // Sample transparent and opaque pixels using the source images themselves.
+    const shapes=await page.evaluate(()=>{
+      const s=base*scale;
+      for(const obj of [works.reduce((a,b)=>a.y<b.y?a:b),...fruits]){
+        const [x,y]=xy(obj.x,obj.y),fruit=obj.kind==='fruit';
+        const d=fruit?fruitSize(obj,s):flowerDiameter(obj,s);
+        const image=fruit?obj.silhouette:petalStamp(obj,d),{width:w,height:h}=image;
+        const alpha=image.getContext('2d').getImageData(0,0,w,h).data;
+        for(let j=1;j<h;j+=11)for(let i=1;i<w;i+=11){
+          const a=alpha[4*(j*w+i)+3];
+          if(a>0&&a<255)continue;
+          const X=x+(i+.5-w/2)*d/h,Y=y+(j+.5-h/2)*d/h;
+          if((target(X,Y,true)===obj)!==(a===255)||(target(X,Y,false)===obj)!==(a===255))return false
+        }
+      }
+      return true
+    });
+    assert(shapes,'Only painted petals and fruit surfaces open their cards');
+    const tested=await page.evaluate(()=>{
+      const students=profileLeaves.filter(m=>m.profile.student);
+      for(const leaf of students){
+        profileCard(leaf);
+        const link=inside.querySelector('[data-act]');
+        if(inside.querySelector('img,.portraitPhoto')||!link||!fruits[leaf.profile.project]?.project||
+           routeMap.get(link.dataset.act)!==fruits[leaf.profile.project])return false;
+      }
+      home();
+      return students.length===10
+    });
+    assert(tested,'Student leaves have no photos and lead to completed projects');
     const coords = await page.evaluate(()=>xy(817,808));
     if (mobile) await page.touchscreen.tap(...coords);
     else {
@@ -204,9 +300,9 @@ async function run(browser, mobile) {
     assert(await page.evaluate(()=>{
       const bee=beeSeats.find(b=>b.w.id===selected.id);
       if(!bee)return false;
-      const {angle,size,x,y}=bee,r=size*.39;
-      return beeAt(x+r*cos(angle),y+r*sin(angle))===selected
-    }),'A pinned flower has a bee and clicking its body reaches that flower');
+      const {angle,size,x,y}=bee,r=size*.78;
+      return target(x,y)===selected&&target(x+r*cos(angle),y+r*sin(angle))!==selected
+    }),'A bee marks the pin without extending the flower target');
     await click('#savePin');
     assert.equal(await page.evaluate(()=>beeSeats.length),0);
     assert(await page.evaluate(()=>hanging.length===11&&hanging.every(f=>f.stalk[0][2].getTotalLength()>0)));
