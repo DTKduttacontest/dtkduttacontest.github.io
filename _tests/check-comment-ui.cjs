@@ -194,6 +194,13 @@ async function run(browser, mobile) {
       }
     });
     assert(crown.correct);
+    // Check eligibility with the actual leaves instead of depending on the
+    // luck of one draw. The former 20.5-unit buffer excluded this whole band.
+    const interior=await page.evaluate(()=>leafPaint.slice(canopyStart).filter(([,bx,by,a,l,sz])=>{
+      const x=bx+.505*l*cos(a),y=by+.505*l*sin(a);
+      return profileSite({x,y,l,sz}) && works.some(w=>(x-w.x)**2+(y-w.y)**2<20.5**2);
+    }).length);
+    assert(interior>2000,'Profiles should fit between the flowers in dense foliage');
     assert.equal(crown.unique,31);
     assert.equal(crown.names,crown.unique);
     if(mobile)await page.touchscreen.tap(...crown.point);

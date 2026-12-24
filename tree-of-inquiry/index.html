@@ -2462,6 +2462,13 @@ const profiles=[patron,...mentorProfiles,...contributors,...students].filter((p,
  list.findIndex(other=>other.name===p.name)===i);
 // A quiet game of hide-and-seek. Use existing, connected leaves. Keep the
 // plant's own seeded drawing sequence independent of the changing hiding spots.
+// Use the flower's actual hit radius plus a little room for the leaf.
+// A fixed exclusion radius would remove nearly every leaf in dense clusters.
+function profileSite({x,y,l,sz}){
+ if(l<11||sz<.80||x<36||y<0||x>W-36||y>=H||clearWood[Math.round(y)*W+Math.round(x)])return false;
+ if(works.some(w=>(x-w.x)**2+(y-w.y)**2<max(10,w.size*.53+3)**2))return false;
+ return !fruits.some(f=>(x-f.x)**2+(y-f.y)**2<70**2)
+}
 const profileLeaves=(()=>{
  const bands=new Map();
  function middle(stamp){
@@ -2489,11 +2496,7 @@ const profileLeaves=(()=>{
  const highest=ranked[0];
  highest.profile=patron;
  const chosen=[highest];
- const deck=ranked.slice(1,Math.floor(ranked.length*.99)).filter(({x,y,l,sz})=>{
-  if(l<13.5||sz<.84||x<36||y<0||x>W-36||y>=H||clearWood[Math.round(y)*W+Math.round(x)])return false;
-  if(works.some(w=>(x-w.x)**2+(y-w.y)**2<20.5**2))return false;
-  return !fruits.some(f=>(x-f.x)**2+(y-f.y)**2<70**2)
- });
+ const deck=ranked.slice(1,Math.floor(ranked.length*.99)).filter(profileSite);
  // Shuffle the hiding places, then leave space between nearby targets.
  // Relax spacing on a smaller canopy before giving up a profile.
  for(let i=deck.length-1;i>0;i--){
@@ -2501,7 +2504,7 @@ const profileLeaves=(()=>{
   [deck[i],deck[j]]=[deck[j],deck[i]]
  }
  const pool=profiles.slice(1);
- for(const distance of [86,48,24,0]){
+ for(const distance of [58,40,24,0]){
   for(const leaf of deck){
    if(!pool.length)return chosen;
    if(leaf.profile||chosen.some(b=>(b.x-leaf.x)**2+(b.y-leaf.y)**2<distance**2))continue;
