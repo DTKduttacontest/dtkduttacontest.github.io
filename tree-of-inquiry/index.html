@@ -2238,7 +2238,7 @@ function nameCurve(x,y,angle,bend,length,size,cost){
  const dots=[];
  const count=Math.ceil(length/5);
  for(let i=0;i<=count;i++)dots.push(pos(2*i/count-1));
- return {x,y,angle,bend,length,size,cost,dots,pos}
+ return {x,y,angle,bend,length,size,cost,dots}
 }
 function nameChoices(o,main,root,room){
  const name=o.name||trunkTitle,s=base*scale;
@@ -2318,7 +2318,18 @@ function nameChoices(o,main,root,room){
   }
   candidates.sort((a,b)=>a.cost-b.cost)
  }
- return {o,main,name,candidates,alternatives}
+ // A crowded junction can leave part of a word under a fruit. Only
+ // widen the search around a label that still needs clearance.
+ function clearFruit({x,y,angle,length,bend}){
+  const c=cos(angle),s=sin(angle);
+  for(let along=-5;along<=5;along++)for(let side=-5;side<=5;side++){
+   const dx=size*(along*c-side*s),dy=size*(along*s+side*c);
+   const cost=50+10*along*along+13*side*side;
+   add(nameCurve(x+dx,y+dy,angle,bend,length,size,cost))
+  }
+  candidates.sort((a,b)=>a.cost-b.cost)
+ }
+ return {o,main,name,candidates,alternatives,clearFruit}
 }
 function fitNames(entries){
  // Leave an open gap between arcs, measured along the glyphs rather than
@@ -2362,43 +2373,62 @@ function fitNames(entries){
   }
   if(!changed)break
  }
+ for(const entry of entries)if(entry.arc.cost>420){
+  entry.clearFruit(entry.arc);
+  choose(entry)
+ }
 }
-function letterOnWood(entry,index){
+function openBranchName(o,x,y){
+ const s=base*scale;
+ const art=fruitAt(W/2+(x-cx)/s,H/2+(y-cy)/s,s)||profileAt(x,y);
+ navigate(art||o)
+}
+function letterOnWood(entry){
  const {o,name,main,arc}=entry;
- const {x,y,bend,size,length,angle,pos}=arc;
+ const {x,y,size,length,angle}=arc;
  const ns='http://www.w3.org/2000/svg';
  const b=document.createElement('button');
  b.type='button';b.setAttribute('aria-label',name);
  b.className=(main?'strong ':'')+(o==='trunk'?'trunk':'');
- b.onclick=e=>{
-  if(e.detail){
-   const {clientX:x,clientY:y}=e,s=base*scale;
-   const art=fruitAt(W/2+(x-cx)/s,H/2+(y-cy)/s,s)||profileAt(x,y);
-   if(art)return navigate(art)
-  }
-  navigate(o)
- };
+ b.onclick=e=>e.detail?openBranchName(o,e.clientX,e.clientY):navigate(o);
  const w=abs(cos(angle))*length+size,h=abs(sin(angle))*length+size;
  b.style.cssText='left:'+(x-w/2)+'px;top:'+(y-h/2)+'px;width:'+w+'px;height:'+h+'px';
  const svg=document.createElementNS(ns,'svg');
- svg.setAttribute('aria-hidden','true');svg.setAttribute('viewBox',[x-w/2,y-h/2,w,h].join(' '));
- const path=document.createElementNS(ns,'path'),id='veinName'+index;
- path.id=id;path.setAttribute('class','nameHit');
- const pad=1+9/length;
- const ctrl=[x+sin(angle)*bend*pad*pad,y-cos(angle)*bend*pad*pad];
- path.setAttribute('d','M'+pos(-pad)+'Q'+ctrl+' '+pos(pad));
-
+ svg.setAttribute('aria-hidden','true');
+ svg.setAttribute('viewBox',[-w/2,-h/2,w,h].join(' '));
  const text=document.createElementNS(ns,'text');
  text.setAttribute('font-size',size);
  text.setAttribute('dy',size*.33);
  text.setAttribute('text-anchor','middle');
- text.setAttribute('textLength',length);
- text.setAttribute('lengthAdjust','spacingAndGlyphs');
- const words=document.createElementNS(ns,'textPath');
- words.setAttribute('href','#'+id);
- words.setAttribute('startOffset','50%');words.textContent=name;
- text.append(words);svg.append(path,text);b.append(svg);branchLayer.append(b);
- return {b,x,y,o,arc}
+ text.textContent=name;
+ svg.append(text);b.append(svg);branchLayer.append(b);
+ return {b,x,y,o,arc,text}
+}
+// Measure the actual typeface and weight before curving the names. Some
+// browsers ignore textLength on a textPath and drop letters past either end.
+// Lay out the whole name at natural width, then fit the group to the branch.
+function curveBranchNames(boxes){
+ const ns='http://www.w3.org/2000/svg';
+ const widths=boxes.map(({text})=>text.getComputedTextLength());
+ boxes.forEach(({text,arc},index)=>{
+  const {size,length,bend,angle}=arc;
+  const width=widths[index]||length;
+  const group=document.createElementNS(ns,'g');
+  group.setAttribute('transform','rotate('+(angle*180/Math.PI)+') scale('+(length/width)+' 1)');
+  const path=document.createElementNS(ns,'path');
+  path.id='veinName'+index;
+  path.setAttribute('class','nameHit');
+  // Keep an extra quarter of the word and a full em free on each end.
+  const r=width*.75+size,h=bend*(2*r/width)**2;
+  path.setAttribute('d','M'+(-r)+' '+h+' Q0 '+(-h)+' '+r+' '+h);
+  const words=document.createElementNS(ns,'textPath');
+  words.setAttribute('href','#'+path.id);
+  words.setAttribute('startOffset','50%');
+  words.append(text.firstChild);
+  text.append(words);
+  text.parentNode.append(group);
+  group.append(path,text)
+ })
 }
 function placeBranchLabels(){
  const parent=visibleBranch(),root=parent==='trunk';
@@ -2428,7 +2458,8 @@ function placeBranchLabels(){
  room.penalty=(x,y)=>ink[Math.round(y/2)*stride+Math.round(x/2)]||0;
  const entries=list.map(o=>nameChoices(o,o===parent,root,room));
  fitNames(entries);
- branchBoxes=entries.map(letterOnWood)
+ branchBoxes=entries.map(letterOnWood);
+ curveBranchNames(branchBoxes)
 }
 function refreshNames(){if(small){branchKey='';drawBranchLabels()}}
 document.fonts.ready.then(refreshNames);
@@ -4221,7 +4252,18 @@ function endPointer(e){
 }
 window.addEventListener('pointerup',endPointer);window.addEventListener('pointercancel',endPointer);
 stage.addEventListener('pointerleave',e=>{leaveGround();clearHover();if(e.buttons===0)endPointer(e)});
-stage.addEventListener('click',e=>{if(moved&&e.detail){e.stopPropagation();e.preventDefault();return}if(!e.target.closest('button'))navigate(target(e.clientX,e.clientY,e.pointerType==='touch'))},true);
+stage.addEventListener('click',e=>{
+ if(moved&&e.detail){e.stopPropagation();e.preventDefault();return}
+ if(e.target.closest('button'))return;
+ // A phone can move the click off a small curved letter. Check the original
+ // contact point without broadening the tappable area around the word.
+ if(e.detail&&branchBoxes.length&&e.pointerType==='touch'){
+  const button=document.elementFromPoint(sx,sy)?.closest('#labels button');
+  const name=button&&branchBoxes.find(item=>item.b===button);
+  if(name)return openBranchName(name.o,sx,sy)
+ }
+ navigate(target(e.clientX,e.clientY,e.pointerType==='touch'))
+},true);
 stage.addEventListener('wheel',e=>{e.preventDefault();zoom(e.clientX,e.clientY,scale*Math.exp(-clamp(e.deltaY*(e.deltaMode===1?20:1),-300,300)*.0021))},{passive:false});
 document.addEventListener('keydown',e=>{
  if(copyHelp.open||!guard.hidden)return;
