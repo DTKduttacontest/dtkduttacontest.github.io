@@ -76,7 +76,7 @@ function setup(){
     approved_at:key==='pending'?null:now
   }]));
   const tables={profiles:Object.values(users),studio_projects:[],studio_documents:[],studio_mail:[],studio_hidden:[],
-    studio_tickets:[],studio_cleanup:[],studio_health:[]};
+    studio_tickets:[],studio_cleanup:[],studio_health:[],studio_relay:[]};
   const blobs=new Map(),signatures=[],account={email:'mentor@example.invalid',email_confirmed_at:now};
   const db={tables,from:name=>new Query(db,name),auth:{
     getUser:async key=>users[key]?ok({user:{id:users[key].id}}):fail('invalid'),
@@ -324,4 +324,104 @@ test('size, multi-part structure, missing project and stale list errors never up
   tables.studio_projects[0].turn=1;
   await request('mentor','list',{},409);
   assert.equal(blobs.size,0);
+});
+
+const relayURL='https://script.google.com/macros/s/FAKE_WORKBOOK_DEPLOYMENT/exec';
+function setupRelay(t,acknowledge=true){
+  const fixture=setup();
+  fixture.tables.studio_relay.push({url:relayURL});
+  const old=globalThis.Deno;
+  globalThis.Deno={env:{get:()=>undefined}};
+  t.after(()=>{if(old===undefined)delete globalThis.Deno;else globalThis.Deno=old;});
+  // Never connect to the configured URL. Pass each callback to the in-process handler.
+  const calls=[];
+  const deliver=token=>fixture.post(null,{},{'x-studio-delivery':token});
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const data=JSON.parse(opts.body);
+    const row=fixture.tables.studio_mail.find(m=>m.relay_token===data.ticket);
+    const call={url,method:opts.method,data,inFlight:row?.status};
+    calls.push(call);
+    const callback=await deliver(data.ticket);
+    call.response=await callback.json();
+    call.status=callback.status;
+    return Response.json({ok:acknowledge&&callback.ok&&!!call.response.to});
+  });
+  return {...fixture,calls,deliver};
+}
+
+test('relay receives only a one-time delivery ticket and resolves the verified owner in the callback',async t=>{
+  const {db,tables,start,request,ticket,account,calls,deliver}=setupRelay(t);
+  const id=await start();
+  await request('admin','submit',{id,n:0,text:'Questionnaire document, not email content'});
+  await request('admin','message',{id,n:1,body:'Please send answers.',to:'forged@example.invalid'});
+  const job=ticket();
+  assert.equal(await worker(db,job),true);
+  assert.equal(calls.length,2);
+  assert.equal(new Set(calls.map(c=>c.data.ticket)).size,2);
+  for(const call of calls){
+    assert.equal(call.url,relayURL);assert.equal(call.method,'POST');
+    assert.deepEqual(Object.keys(call.data),['ticket']);
+    assert.match(call.data.ticket,/^[0-9a-f-]{36}$/i);
+    assert.notEqual(call.data.ticket,job);
+    assert.equal(call.inFlight,'sending');
+    assert.equal(call.status,200);
+    assert.deepEqual(Object.keys(call.response).sort(),['body','subject','to']);
+    assert.equal(call.response.to,account.email);
+    assert.match(call.response.subject,/Biology/);
+    assert.ok(call.response.body.includes(proposal.topic));
+    assert.doesNotMatch(call.response.body,/Questionnaire document, not email content/);
+    const replay=await deliver(call.data.ticket);
+    assert.ok(!replay.ok);
+    assert.doesNotMatch(await replay.text(),/mentor@example|Water in plants/);
+  }
+  assert.ok(calls.some(c=>c.response.body.includes('Please send answers.')));
+  assert.ok(tables.studio_mail.every(row=>row.status==='sent'&&!row.relay_token));
+  assert.equal((await request('admin','list')).mailReady,true);
+});
+
+test('delivery callback rejects expired, cancelled, stale and no-longer-verified handoffs',async t=>{
+  const {tables,start,request,account,users,deliver,calls}=setupRelay(t);
+  const id=await start();
+  await request('admin','submit',{id,n:0,text:'Questionnaire'});
+  const message=tables.studio_mail[0],project=tables.studio_projects[0];
+  const blocked=async token=>{
+    const response=await deliver(token);
+    assert.ok(!response.ok,'Expected delivery callback to decline stale work');
+    assert.doesNotMatch(await response.text(),/mentor@example|Water in plants/);
+  };
+  const issue=()=>{
+    Object.assign(message,{relay_token:uuid(),status:'sending',last_attempt:new Date().toISOString()});
+    return message.relay_token;
+  };
+  await blocked(uuid());
+  let key=issue();message.status='cancelled';await blocked(key);
+  key=issue();message.last_attempt='2000-01-01T00:00:00Z';await blocked(key);
+  key=issue();project.turn=2;await blocked(key);project.turn=1;
+  key=issue();project.done=true;await blocked(key);project.done=false;
+  key=issue();users.mentor.approved_at=null;await blocked(key);users.mentor.approved_at=now;
+  key=issue();account.email_confirmed_at=null;await blocked(key);
+  assert.equal(calls.length,0,'a callback must never initiate another outbound request');
+});
+
+test('a successful callback consumes its token before the worker marks the email sent',async t=>{
+  const {tables,start,request,deliver}=setupRelay(t);
+  const id=await start(),key=uuid();
+  await request('admin','submit',{id,n:0,text:'Questionnaire'});
+  const message=tables.studio_mail[0];
+  Object.assign(message,{relay_token:key,status:'sending',last_attempt:new Date().toISOString()});
+  const attempts=await Promise.all([deliver(key),deliver(key)]);
+  assert.equal(attempts.filter(response=>response.ok).length,1);
+  assert.equal(message.relay_token,null);
+  assert.equal(message.status,'sending');
+});
+
+test('HTTP 200 with a negative delivery acknowledgement is not a successful send',async t=>{
+  const {db,tables,start,request,ticket,calls}=setupRelay(t,false);
+  const id=await start();
+  await request('admin','submit',{id,n:0,text:'Questionnaire'});
+  await worker(db,ticket());
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].status,200);
+  assert.notEqual(tables.studio_mail[0].status,'sent');
+  assert.ok(!tables.studio_mail[0].sent_at);
 });

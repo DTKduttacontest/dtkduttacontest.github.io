@@ -16,7 +16,9 @@ Apply the studio migration once. The production project already has it. Deploy s
 
 Ready messages are queued on handoff. The reminder job runs at 22:00 UTC on Fridays, fixed 5 pm EST throughout the year. It checks for an open mentor task. A five-minute worker retries outstanding deliveries. Responses cancel pending mail for that task. The destination always comes from the approved owner's verified account.
 
-Use a sender authorised for the contest. For Gmail, enable the Gmail API and set WORKBOOK_GOOGLE_REFRESH_TOKEN with offline gmail.send consent for the existing Google OAuth client. Leave the Drive credential unchanged. Alternatively configure RESEND_API_KEY and WORKBOOK_FROM_EMAIL for a verified sender. Keep credentials in Edge Function secrets only. The existing approval-code relay is independent.
+The dedicated workbook-mail Apps Script runs as the contest account. Set its /exec address in the private studio_relay configuration after deploying the script. Only a server-issued delivery ticket is accepted. The script claims it once within 90 seconds using the fixed studio endpoint. The portal verifies the task and recipient again before returning a letter. A provider check asks for quota only. No mail is sent by this check.
+
+When no relay is configured, use a sender authorised for the contest. For Gmail, enable the Gmail API and set WORKBOOK_GOOGLE_REFRESH_TOKEN with offline gmail.send consent for the existing Google OAuth client. Leave the Drive credential unchanged. Alternatively configure RESEND_API_KEY and WORKBOOK_FROM_EMAIL for a verified sender. Keep credentials in Edge Function secrets only. The existing approval-code relay is independent.
 
 Check the configured sender without sending a message. Run the first statement in the Supabase SQL editor, then run the second after the worker responds.
 

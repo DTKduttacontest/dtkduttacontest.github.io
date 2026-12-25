@@ -26,7 +26,20 @@ function b64(s) {
   return btoa(Array.from(new TextEncoder().encode(s), b=>String.fromCharCode(b)).join(""));
 }
 
-async function transport(){
+async function transport(db,probe){
+  const {data:config,error}=await db.from("studio_relay").select("url").maybeSingle();
+  if(error)throw error;
+  if(config){
+    if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]{12,250}\/exec$/.test(config.url))throw Error("Invalid relay");
+    async function relay(payload){
+      const r=await fetch(config.url,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(payload),signal:AbortSignal.timeout(25000)});
+      const ok=r.ok&&(await r.json()).ok===true;
+      return {ok,status:ok?200:400};
+    }
+    if(probe&&!(await relay({probe:true})).ok)return {provider:"mail_paused"};
+    return {provider:"apps_script",send:(_email,_msg,_id,ticket)=>relay({ticket})};
+  }
   const api = env("RESEND_API_KEY"), from = env("WORKBOOK_FROM_EMAIL")||env("RESEND_FROM_EMAIL");
   if(api && from) return {provider:"resend", async send(to,msg,id) {
     return await fetch("https://api.resend.com/emails",{
@@ -60,6 +73,35 @@ async function transport(){
   }};
 }
 
+async function activeLetter(db,row){
+  const {data:p,error}=await db.from("studio_projects").select("*").eq("id",row.project).maybeSingle();
+  if(error)throw error;
+  if(!p||p.done||p.turn!==row.turn){return null;}
+  const {data:profile,error:pe}=await db.from("profiles").select("display_name,role,approved_at").eq("id",p.owner).single();
+  const {data:account,error:ae}=await db.auth.admin.getUserById(p.owner);
+  if(pe||ae)throw new Error("Recipient check failed.");
+  const email=account.user?.email;
+  if(!account.user?.email_confirmed_at||!email||/[\r\n,;<>]/.test(email)||
+    !(profile.role==="admin"||(profile.role==="mentor"&&profile.approved_at))){
+    return null;
+  }
+  const msg=letter(p,row,p.changed_at,profile.display_name);
+  const {data:active,error:check}=await db.from("studio_projects").select("id").eq("id",p.id).eq("turn",row.turn).eq("done",false).maybeSingle();
+  if(check)throw check;
+  if(!active){return null;}
+  return {to:email,...msg};
+}
+
+// A short-lived callback can consume only one pending, server-addressed letter.
+export async function delivery(db,ticket){
+  if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(ticket))return null;
+  const cutoff=new Date(Date.now()-90000).toISOString();
+  const {data:row,error}=await db.from("studio_mail").update({relay_token:null})
+    .eq("relay_token",ticket).eq("status","sending").gt("last_attempt",cutoff).select("*").maybeSingle();
+  if(error||!row)return null;
+  return await activeLetter(db,row);
+}
+
 export async function worker(db, ticket) {
   if(!/^[\da-f-]{36}$/.test(ticket))return false;
   const now=new Date().toISOString();
@@ -73,39 +115,34 @@ export async function worker(db, ticket) {
   }
   const {data:queue}=await db.from("studio_mail").select("*").eq("status","queued").lte("due_at",now).order("due_at").limit(15);
   if(!task.probe&&!queue?.length)return true;
-  const channel=await transport().catch(()=>({provider:"provider_unreachable"}));
+  const channel=await transport(db,task.probe).catch(()=>({provider:"provider_unreachable"}));
   await db.from("studio_health").upsert({singleton:true,provider:channel.provider,checked_at:now});
   if(!channel.send||task.probe)return true;
   for(const row of queue){
     const {data:claim}=await db.from("studio_mail").update({status:"sending",last_attempt:now,attempts:row.attempts+1})
       .eq("id",row.id).eq("status","queued").lte("due_at",now).select("id").maybeSingle();
     if(!claim)continue;
-    const finish=(data)=>db.from("studio_mail").update(data).eq("id",row.id).eq("status","sending");
+    const finish=(data)=>db.from("studio_mail").update({...data,relay_token:null}).eq("id",row.id).eq("status","sending");
     const retry=()=>finish({status:row.attempts>=4?"failed":"queued",due_at:new Date(Date.now()+300000*2**row.attempts).toISOString()});
     let sending=false;
     try{
-      const {data:p,error}=await db.from("studio_projects").select("*").eq("id",row.project).maybeSingle();
-      if(error)throw error;
-      if(!p||p.done||p.turn!==row.turn){await finish({status:"cancelled"});continue;}
-      const {data:profile,error:pe}=await db.from("profiles").select("display_name,role,approved_at").eq("id",p.owner).single();
-      const {data:account,error:ae}=await db.auth.admin.getUserById(p.owner);
-      if(pe||ae)throw new Error("Recipient check failed.");
-      const email=account.user?.email;
-      if(!account.user?.email_confirmed_at||!email||/[\r\n,;<>]/.test(email)||
-        !(profile.role==="admin"||(profile.role==="mentor"&&profile.approved_at))){
-        await finish({status:"cancelled"});continue;
+      const letterData=await activeLetter(db,row);
+      if(!letterData){await finish({status:"cancelled"});continue;}
+      const {to:email,...msg}=letterData;
+      const ticket=channel.provider==="apps_script"?crypto.randomUUID():null;
+      if(ticket){
+        const {data:ready,error}=await db.from("studio_mail").update({relay_token:ticket,last_attempt:new Date().toISOString()})
+          .eq("id",row.id).eq("status","sending").select("id").maybeSingle();
+        if(error)throw error;
+        if(!ready)continue;
       }
-      const msg=letter(p,row,p.changed_at,profile.display_name);
-      const {data:active,error:check}=await db.from("studio_projects").select("id").eq("id",p.id).eq("turn",row.turn).eq("done",false).maybeSingle();
-      if(check)throw check;
-      if(!active){await finish({status:"cancelled"});continue;}
       sending=true;
-      const sent=await channel.send(email,msg,row.id);
+      const sent=await channel.send(email,msg,row.id,ticket);
       if(sent.ok)await finish({status:"sent",sent_at:new Date().toISOString()});
       else if(sent.status===429||sent.status>=500)await retry();
       else await finish({status:"failed"});
     }catch{
-      if(sending&&channel.provider==="gmail")await finish({status:"failed"});
+      if(sending&&channel.provider!=="resend")await finish({status:"failed"});
       else await retry();
     }
   }

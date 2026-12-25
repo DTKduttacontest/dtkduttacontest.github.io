@@ -1,4 +1,4 @@
-import {letter,worker} from "./mail.js";
+import {letter,worker,delivery} from "./mail.js";
 
 const cors={
   "Access-Control-Allow-Origin":"https://dtkduttacontest.github.io",
@@ -35,7 +35,7 @@ function profileOK(p){
 async function list(db,me){
   const admin=me.role==="admin";
   const health=await result(db.from("studio_health").select("provider").maybeSingle());
-  const mailReady=["gmail","resend"].includes(health?.provider);
+  const mailReady=["gmail","resend","apps_script"].includes(health?.provider);
   const projects=await result(db.from("studio_projects").select("id,title,i,weeks,starts,ends"));
   const busy=projects.map(p=>({...p,a:Date.parse(p.starts)/86400000,b:Date.parse(p.ends)/86400000}));
   let query=db.from("studio_projects").select("*").order("changed_at",{ascending:false});
@@ -152,6 +152,12 @@ export async function handle(req,db,slots){
   try{
     if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
     check(req.method==="POST","POST required.",405);
+    const token=req.headers.get("x-studio-delivery");
+    if(token){
+      const message=await delivery(db,token);
+      check(message,"Invalid or expired delivery.",401);
+      return response(message);
+    }
     const task=req.headers.get("x-studio-task");
     if(task){
       check(await worker(db,task),"Invalid or expired ticket.",401);
