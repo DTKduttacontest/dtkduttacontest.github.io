@@ -163,13 +163,19 @@ function signUpForm(defaults = {}) {
   return `
     <form id="sign-up-form" class="portal-form" novalidate>
       <div class="portal-form-grid">
-        <div class="portal-field portal-span-two"><label for="full-name">Student or mentor name <span class="portal-required">*</span></label><input id="full-name" name="displayName" maxlength="90" value="${escapeHtml(defaults.displayName || "")}" autocomplete="name" required /></div>
+        <fieldset class="portal-account-type portal-span-two">
+          <legend>Account type <span class="portal-required">*</span></legend>
+          <div class="portal-role-choices">
+            <label class="portal-role-choice"><input type="radio" name="role" value="student" ${defaults.requestedRole !== "mentor" ? "checked" : ""} />Student</label>
+            <label class="portal-role-choice"><input type="radio" name="role" value="mentor" ${defaults.requestedRole === "mentor" ? "checked" : ""} />Mentor</label>
+          </div>
+        </fieldset>
+        <div class="portal-field portal-span-two"><label for="full-name">Full name <span class="portal-required">*</span></label><input id="full-name" name="displayName" maxlength="90" value="${escapeHtml(defaults.displayName || "")}" autocomplete="name" required /></div>
         <div class="portal-field portal-span-two"><label for="sign-up-email">Email address <span class="portal-required">*</span></label><input id="sign-up-email" name="email" type="email" value="${escapeHtml(defaults.email || "")}" autocomplete="email" required /></div>
-        <div class="portal-field"><label for="sign-up-password">Password <span class="portal-required">*</span></label><input id="sign-up-password" name="password" type="password" minlength="10" autocomplete="new-password" required /></div>
-        <div class="portal-field" data-student-field><label for="class-level">Class <span class="portal-required">*</span></label><select id="class-level" name="classLevel"><option value="">Choose class</option><option value="8" ${defaults.classLevel === "8" ? "selected" : ""}>Class 8</option><option value="9" ${defaults.classLevel === "9" ? "selected" : ""}>Class 9</option></select></div>
+        <div class="portal-field portal-span-two"><label for="sign-up-password">Password <span class="portal-required">*</span></label><input id="sign-up-password" name="password" type="password" minlength="10" autocomplete="new-password" required /></div>
         <div class="portal-field portal-span-two" data-student-field><label for="school">School <span class="portal-required">*</span></label><select id="school" name="school">${schoolOptions(defaults.school)}</select></div>
+        <div class="portal-field" data-student-field><label for="class-level">Class <span class="portal-required">*</span></label><select id="class-level" name="classLevel"><option value="">Choose class</option><option value="8" ${defaults.classLevel === "8" ? "selected" : ""}>Class 8</option><option value="9" ${defaults.classLevel === "9" ? "selected" : ""}>Class 9</option></select></div>
         <div class="portal-field" data-student-field><label for="section">Section <span class="portal-required">*</span></label><select id="section" name="section">${sectionOptions(defaults.section)}</select></div>
-        <div class="portal-field"><label>Account type <span class="portal-required">*</span></label><div class="portal-role-choices"><label class="portal-role-choice"><input type="radio" name="role" value="student" ${defaults.requestedRole !== "mentor" ? "checked" : ""}/><strong>Student</strong><span>Submit your own work and read feedback.</span></label><label class="portal-role-choice"><input type="radio" name="role" value="mentor" ${defaults.requestedRole === "mentor" ? "checked" : ""}/><strong>Mentor</strong><span>Requires your own email verification and contest approval.</span></label></div></div>
       </div>
       <div class="portal-button-row"><button class="portal-button" type="submit" ${portalAvailable ? "" : "disabled"}>Send verification email</button></div>
       <p class="portal-form-help">A mentor applicant does not get access until the contest super-admin approves the request. Student profiles stay within the portal. When a mentor accepts a Tree of Inquiry question, the mentor’s display name and review date appear on its public card.</p>
@@ -278,7 +284,7 @@ function bindSignUp() {
       requestedRole: String(form.get("role") || "student"),
     };
     const validationError = validateRegistration(registration);
-    if (validationError) return renderLanding(validationError, "error");
+    if (validationError) return renderLanding(validationError, "error", registration);
     setFormBusy(event.currentTarget, true, "Sending verification email…");
     const { data, error } = await supabase.auth.signUp({
       email: registration.email,
@@ -294,7 +300,7 @@ function bindSignUp() {
         },
       },
     });
-    if (error) return renderLanding(humanError(error.message), "error");
+    if (error) return renderLanding(humanError(error.message), "error", registration);
     state.pendingEmail = registration.email;
     state.pendingRegistration = registration;
     if (data.session) {
