@@ -1,0 +1,327 @@
+// Offline contract tests. The in-memory adapter emulates the database's AFTER effects;
+// PostgreSQL privileges, triggers and cron require separate integration testing.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {studioClient} from '../portal/workbook-client.js';
+import {handle} from '../supabase/functions/workbook-studio/studio.js';
+import {letter, worker} from '../supabase/functions/workbook-studio/mail.js';
+
+const slots=JSON.parse(readFileSync(new URL('../supabase/functions/workbook-studio/slots.json',import.meta.url),'utf8'));
+const origin='https://storage.example.invalid';
+const now='2026-12-25T17:00:00.000Z';
+const proposal={title:'Biology',i:0,weeks:2,target:3,topic:'Water in plants',idea:'Compare drawings of two leaves.'};
+const ok=data=>({data,error:null});
+const fail=code=>({error:{code,message:'internal database detail'},data:null});
+const uuid=()=>crypto.randomUUID();
+
+// Minimal Supabase query builder. Authorization is intentionally NOT implemented
+// here so a handler that forgets an ownership check will fail the tests.
+class Query {
+  constructor(db,name){Object.assign(this,{db,name,op:'read',filters:[],columns:'*'});}
+  select(columns){this.columns=columns;return this;}
+  insert(row){this.op='insert';this.row=row;return this;}
+  update(row){this.op='update';this.row=row;return this;}
+  upsert(row){this.op='upsert';this.row=row;return this;}
+  delete(){this.op='delete';return this;}
+  where(fn){this.filters.push(fn);return this;}
+  eq(key,val){return this.where(row=>row[key]===val);}
+  gt(key,val){return this.where(row=>row[key]>val);}
+  lte(key,val){return this.where(row=>row[key]<=val);}
+  in(key,set){return this.where(row=>set.includes(row[key]));}
+  order(key,{ascending=true}={}){this.sort=(a,b)=>(a[key]<b[key]?-1:a[key]>b[key]?1:0)*(ascending?1:-1);return this;}
+  limit(count){this.max=count;return this;}
+  single(){return this.run('single');}
+  maybeSingle(){return this.run('optional');}
+  then(resolve,reject){return this.run().then(resolve,reject);}
+  async run(mode){
+    const {db,name,op,row}=this,t=db.tables,table=t[name];
+    assert.ok(table,'Unexpected query '+name);
+    let rows=table.filter(r=>this.filters.every(f=>f(r)));
+    if(op==='delete')t[name]=table.filter(r=>!rows.includes(r));
+    if(op==='update')rows.forEach(r=>Object.assign(r,row));
+    if(op==='upsert'){
+      const keys={studio_hidden:['project','key'],studio_cleanup:['path'],studio_health:['singleton']}[name];
+      const existing=table.find(r=>keys.every(k=>r[k]===row[k]));
+      if(existing)Object.assign(existing,row);else table.push({...row});
+      rows=[row];
+    }
+    if(op==='insert'){
+      const item={...row,created_at:now};
+      if(name==='studio_projects'){
+        if(table.some(p=>p.starts<=row.ends&&p.ends>=row.starts))return fail('23P01');
+        Object.assign(item,{id:uuid(),changed_at:now,turn:0,done:false});
+      }
+      if(name==='studio_mail')Object.assign(item,{id:uuid(),status:'queued',attempts:0,due_at:'2000-01-01T00:00:00Z'});
+      if(name==='studio_documents'){
+        if(db.docError)return fail(db.docError);
+        const p=t.studio_projects.find(p=>p.id===item.project);
+        p.turn++;p.changed_at=now;p.done=item.n>=7&&item.n%2===1&&!item.changes;
+        for(const m of t.studio_mail)if(m.project===p.id&&m.status==='queued')m.status='cancelled';
+        if(p.turn%2)await db.from('studio_mail').insert({project:p.id,turn:p.turn,kind:'Ready'});
+      }
+      table.push(item);rows=[item];
+    }
+    if(this.sort)rows.sort(this.sort);
+    if(this.max)rows=rows.slice(0,this.max);
+    const data=rows.map(r=>this.columns==='*'?{...r}:Object.fromEntries(this.columns.split(',').map(k=>[k,r[k]])));
+    if(mode)return data.length===1?ok(data[0]):!data.length&&mode==='optional'?ok(null):fail('PGRST116');
+    return ok(data);
+  }
+}
+
+function setup(){
+  const users=Object.fromEntries(['mentor','peer','admin','student','pending'].map(key=>[key,{
+    id:uuid(),display_name:key+' User',role:['pending','peer'].includes(key)?'mentor':key,
+    approved_at:key==='pending'?null:now
+  }]));
+  const tables={profiles:Object.values(users),studio_projects:[],studio_documents:[],studio_mail:[],studio_hidden:[],
+    studio_tickets:[],studio_cleanup:[],studio_health:[]};
+  const blobs=new Map(),signatures=[],account={email:'mentor@example.invalid',email_confirmed_at:now};
+  const db={tables,from:name=>new Query(db,name),auth:{
+    getUser:async key=>users[key]?ok({user:{id:users[key].id}}):fail('invalid'),
+    admin:{getUserById:async id=>{assert.equal(id,users.mentor.id);return ok({user:account});}}
+  },storage:{from(bucket){
+    assert.equal(bucket,'workbook-studio');
+    return {
+      async upload(path,bytes,opts){
+        assert.equal(opts.upsert,false);
+        assert.equal(opts.contentType,'application/octet-stream');
+        assert.ok(!blobs.has(path));blobs.set(path,bytes);return ok({});
+      },
+      async createSignedUrl(path,ttl,opts){
+        signatures.push({path,ttl,opts});
+        if(!blobs.has(path))return fail('missing');
+        return ok({signedUrl:origin+'/storage/v1/object/sign/'+bucket+'/'+path+'?token=test'});
+      },
+      async remove(paths){for(const path of paths)blobs.delete(path);return ok({});}
+    };
+  }}};
+  const post=(key,body,headers={})=>handle(new Request(origin+'/workbook-studio',{
+    method:'POST',headers:{...(key?{Authorization:'Bearer '+key}:{}),...headers},
+    body:body instanceof FormData?body:JSON.stringify(body)
+  }),db,slots);
+  async function request(key,action,payload={},expected=200){
+    const {file,...fields}=payload;
+    let body={...fields,action};
+    if(file){const form=new FormData();form.set('payload',JSON.stringify(body));form.set('file',file);body=form;}
+    const result=await post(key,body),data=await result.json();
+    assert.equal(result.status,expected,key+' '+action+' '+JSON.stringify(data).slice(0,230));
+    assert.equal(result.headers.get('cache-control'),'no-store');
+    if(expected!==200){assert.ok(data.error);assert.doesNotMatch(data.error,/internal database detail/);}
+    return data;
+  }
+  function client(key){
+    return studioClient({auth:{getSession:async()=>ok({session:{access_token:key,user:{id:users[key].id}}})},
+      functions:{invoke:async(name,{body,headers})=>{
+        assert.equal(name,'workbook-studio');
+        const res=await post(null,body,headers);
+        return res.ok?ok(await res.json()):{error:{context:res}};
+      }}},users[key].id,origin);
+  }
+  async function start(){return (await request('mentor','propose',proposal)).id;}
+  function ticket(probe=false,expires_at='2099-01-01T00:00:00Z'){
+    const id=uuid();tables.studio_tickets.push({id,probe,expires_at});return id;
+  }
+  return {users,db,tables,blobs,signatures,post,request,client,start,ticket,account};
+}
+
+test('only authenticated admins and approved mentors can use the studio',async()=>{
+  const {request,tables}=setup();
+  for(const [actor,status] of [[null,401],['unknown',401],['student',403],['pending',403]]){
+    for(const action of ['list','propose'])await request(actor,action,{...proposal,role:'admin',approved_at:now},status);
+  }
+  for(const who of ['mentor','admin']){
+    const {busy,items,mailReady}=await request(who,'list');
+    assert.deepEqual({busy,items},{busy:[],items:[]});
+    assert.equal(mailReady,false,'no mail authorization is configured in this fixture');
+  }
+  assert.equal(tables.studio_projects.length,0);
+});
+
+test('server selects the authenticated owner and curriculum dates, and rejects overlapping reservations',async()=>{
+  const {request,users,tables}=setup();
+  const {id}=await request('mentor','propose',{...proposal,owner:users.peer.id,starts:'2020-01-01',ends:'2099-01-01',chapter:'Forged',done:true,turn:6});
+  const row=tables.studio_projects[0];
+  assert.equal(row.id,id);assert.equal(row.owner,users.mentor.id);
+  assert.deepEqual([row.starts,row.ends,row.chapter],slots['Biology|0|2']);
+  assert.equal(row.turn,0);assert.equal(row.done,false);
+  const overlap=Object.keys(slots).find(k=>!k.startsWith('Biology|')&&slots[k][0]<=row.ends&&slots[k][1]>=row.starts);
+  const [title,i,weeks]=overlap.split('|');
+  await request('peer','propose',{...proposal,title,i:+i,weeks:+weeks},409);
+  for(const bad of [{title:'None'},{i:-1},{i:'0'},{weeks:3},{target:0},{target:5},{target:'3'},
+    {topic:' '},{idea:'\0'},{topic:'a'.repeat(161)},{idea:'a'.repeat(12001)}]){
+    await request('mentor','propose',{...proposal,...bad},400);
+  }
+  assert.equal(tables.studio_projects.length,1);
+});
+
+test('peer sees only occupied dates, no proposal, document or message access',async()=>{
+  const {request,start,users,signatures,tables}=setup(),id=await start();
+  await request('admin','submit',{id,n:0,text:'Secret questionnaire'});
+  await request('admin','message',{id,n:1,body:'Private information'});
+  const peer=await request('peer','list',{owner:users.mentor.id,role:'admin'});
+  assert.deepEqual(peer.items,[]);assert.equal(peer.busy.length,1);
+  assert.equal(peer.busy[0].a,Date.parse(slots['Biology|0|2'][0])/86400000);
+  for(const field of ['topic','idea','owner','name','path','messages','files'])assert.ok(!(field in peer.busy[0]));
+  for(const action of ['download','submit','message','hide','delete']){
+    await request('peer',action,{id,index:0,n:1,text:'forged',role:'admin',owner:users.mentor.id},404);
+  }
+  for(const action of ['message','hide','delete'])await request('mentor',action,{id,n:1,body:'no',key:'prompt-0',hidden:true},403);
+  assert.equal(signatures.length,0);assert.equal(tables.studio_documents.length,1);
+  const [mine]=(await request('mentor','list')).items;
+  assert.equal(mine.files[0].text,'Secret questionnaire');assert.deepEqual(mine.messages,[]);
+  assert.ok(!('path' in mine.files[0]));
+  const [view]=(await request('admin','list')).items;
+  assert.equal(view.owner,users.mentor.id);assert.equal(view.mentor,users.mentor.display_name);
+  assert.ok(view.messages.some(m=>m.body.includes('Private information')));
+});
+
+test('authenticated frontend sends multipart uploads and requests a scoped, short-lived document download',async()=>{
+  const {client,request,blobs,signatures,tables}=setup();
+  const mentor=client('mentor'),admin=client('admin');
+  const {id}=await mentor.request('propose',proposal);
+  await admin.request('submit',{id,n:0,text:'',changes:false,file:new File(['document'],'Unit 1.pdf')});
+  const {items}=await mentor.request('list');
+  assert.equal(items[0].files[0].name,'Unit 1.pdf');assert.equal(items[0].files[0].label,'Questionnaire');
+  assert.equal(items[0].files[0].text,'');
+  for(const index of [-1,1,'0',0.5])await request('mentor','download',{id,index},400);
+  for(const party of [mentor,admin]){
+    const result=await party.request('download',{id,index:0,path:'unrelated'});
+    assert.equal(result.name,'Unit 1.pdf');assert.equal(new URL(result.url).origin,origin);
+  }
+  const {path}=tables.studio_documents[0];assert.equal(await blobs.get(path).text(),'document');
+  assert.deepEqual(signatures,Array(2).fill({path,ttl:90,opts:{download:true}}));
+  await assert.rejects(client('peer').request('download',{id,index:0}),/not found/);
+});
+
+test('document input validation, wrong role, stale turn and conflict cleanup leave no orphan file',async()=>{
+  const {start,request,db,blobs,tables}=setup(),id=await start();
+  await request('mentor','submit',{id,n:0,text:'No',role:'admin'},403);
+  await request('admin','submit',{id,n:1,text:'No'},409);
+  for(const fields of [{text:' '},{text:'x'.repeat(200001)},{text:'abc',changes:true},
+    {file:new File([],'empty.pdf')},{file:new File(['data'],'file.exe')},
+    {file:new File(['data'],'file.txt'),text:'either'},{file:new File([new Uint8Array(15*1024*1024+1)],'huge.pdf')}]){
+    await request('admin','submit',{id,n:0,...fields},400);
+  }
+  db.docError='23505';
+  await request('admin','submit',{id,n:0,text:'Conflict'},409);
+  assert.equal(blobs.size,0);assert.equal(tables.studio_documents.length,0);
+  db.docError=null;
+  await request('admin','submit',{id,n:0,text:'Questionnaire'});
+  await request('admin','submit',{id,n:0,text:'late duplicate'},409);
+  await request('admin','submit',{id,n:1,text:'cannot answer on behalf of mentor'},403);
+  await request('mentor','submit',{id,n:1,text:'Corrections',changes:true},400);
+  assert.equal(blobs.size,1);assert.equal(tables.studio_projects[0].turn,1);
+});
+
+test('questionnaire, three reviews, corrections and approval alternate actors and close once',async()=>{
+  const {client,request,users,tables}=setup();
+  const {id}=await client('mentor').request('propose',proposal);
+  const labels=['Questionnaire','Completed questionnaire','Draft 1','Review 1','Draft 2','Review 2','Final draft','Requested corrections','Corrected final draft','Final approval'];
+  for(const [n,label] of labels.entries()){
+    const actor=n%2?'mentor':'admin';
+    const text=n===9?'Approved':'Text for '+label;
+    if(n===7||n===9){
+      for(const bad of [{file:new File(['corrections'],'review.pdf')},{text:'Please fix this'},
+        {text:'Please fix this',changes:false},{text:'Approved'},{text:'Approved',changes:'true'},{text:'Approved',changes:null}]){
+        await request('mentor','submit',{id,n,...bad},400);
+        assert.equal(tables.studio_projects[0].turn,n);
+        assert.equal(tables.studio_projects[0].done,false);
+      }
+    }
+    await client(actor).request('submit',{id,n,text,changes:n===7,actor:users.peer.id});
+    const doc=tables.studio_documents[n];assert.equal(doc.actor,users[actor].id);assert.equal(doc.label,label);
+    const row=(await client('mentor').request('list')).items[0];
+    assert.deepEqual(row.files.map(f=>f.label),labels.slice(0,n+1));
+    assert.equal(row.files[n].changes,n===7);
+    if(n%2)await request('admin','message',{id,n,body:'Stale message'},409);
+  }
+  assert.equal(tables.studio_projects[0].done,true);
+  await request('admin','submit',{id,n:10,text:'Reopen'},409);
+  await request('mentor','submit',{id,n:9,text:'Approved'},409);
+});
+
+test('only a valid message or prompt can be hidden, without deleting the reservation or documents',async()=>{
+  const {request,start,tables}=setup(),id=await start();
+  await request('admin','submit',{id,n:0,text:'Questionnaire'});
+  await request('admin','message',{id,n:1,body:'Please send your questionnaire.'});
+  const mid=tables.studio_mail.at(-1).id;
+  for(const key of ['prompt-1','prompt-2','random',uuid()])await request('admin','hide',{id,key,hidden:true},400);
+  for(const key of ['prompt-0',mid])await request('admin','hide',{id,key,hidden:true});
+  const [item]=(await request('admin','list')).items;
+  assert.deepEqual(item.removed,['prompt-0',mid]);assert.ok(!item.messages.some(m=>m.key===mid));
+  assert.equal(item.files.length,1);
+  await request('admin','hide',{id,key:'prompt-0',hidden:false});
+  assert.deepEqual((await request('admin','list')).items[0].removed,[mid]);
+  await request('admin','delete',{id});assert.equal(tables.studio_projects.length,0);
+});
+
+test('email text distinguishes each current document and ties the target to the questionnaire handoff',()=>{
+  const p={...proposal,chapter:'Transport in Plants'};
+  for(const [turn,task] of [[1,'completed questionnaire'],[3,'first review'],[5,'second review'],[7,'final review'],[9,'final review']]){
+    const msg=letter(p,{turn,kind:'Reminder'},now,'Mentor Account');
+    for(const word of [task,'Friday at 5 pm EST',proposal.topic,p.chapter,'?workbook=studio'])assert.ok(msg.body.includes(word),word);
+    if(turn===1)assert.match(msg.body,/15 Jan 2027/);else assert.doesNotMatch(msg.body,/return target/);
+  }
+});
+
+test('one-use worker ticket, verified recipient, stale handoff and unconfirmed account handling',async t=>{
+  const {db,tables,start,request,ticket,account}=setup(),id=await start();
+  const calls=[];
+  const old=globalThis.Deno;
+  globalThis.Deno={env:{get:name=>({RESEND_API_KEY:'mock',WORKBOOK_FROM_EMAIL:'studio@example.invalid'})[name]}};
+  t.after(()=>{if(old===undefined)delete globalThis.Deno;else globalThis.Deno=old;});
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls.push({url,mail:JSON.parse(opts.body),headers:opts.headers});return new Response('{}',{status:200});
+  });
+  await request('admin','submit',{id,n:0,text:'Questionnaire'});
+  await request('admin','message',{id,n:1,body:'Return the document.',to:'other@example.invalid'});
+  assert.equal(await worker(db,ticket(false,'2000-01-01T00:00:00Z')),false);
+  assert.equal(await worker(db,ticket(true)),true);assert.equal(calls.length,0);
+  const key=ticket();assert.equal(await worker(db,key),true);assert.equal(await worker(db,key),false);
+  assert.equal(calls.length,2);
+  assert.equal((await request('admin','list')).mailReady,true);
+  for(const call of calls){
+    assert.deepEqual(call.mail.to,[account.email]);assert.ok(call.mail.text.includes(proposal.topic));
+    assert.ok(call.headers['Idempotency-Key']);
+  }
+  assert.notEqual(calls[0].headers['Idempotency-Key'],calls[1].headers['Idempotency-Key']);
+  assert.ok(tables.studio_mail.every(m=>m.status==='sent'));
+  await request('admin','message',{id,n:1,body:'Now stale'});
+  tables.studio_projects[0].turn=2;
+  await worker(db,ticket());assert.equal(tables.studio_mail.at(-1).status,'cancelled');
+  tables.studio_projects[0].turn=1;
+  await request('admin','message',{id,n:1,body:'Unverified'});
+  account.email_confirmed_at=null;
+  await worker(db,ticket());assert.equal(tables.studio_mail.at(-1).status,'cancelled');
+  assert.equal(calls.length,2);
+});
+
+test('a super mentor can submit their own proposal and sign off through the same client',async()=>{
+  const {client,users,request,tables}=setup();
+  const staff=client('admin');
+  const {id}=await staff.request('propose',{...proposal,owner:users.mentor.id});
+  assert.equal(tables.studio_projects[0].owner,users.admin.id);
+  for(let n=0;n<8;n++){
+    if(n===7)await request('mentor','submit',{id,n,text:'Approved',changes:false},404);
+    await staff.request('submit',{id,n,text:n===7?'Approved':'Content '+n,changes:false});
+  }
+  const [entry]=(await staff.request('list')).items;
+  assert.equal(entry.files.at(-1).label,'Final approval');assert.equal(tables.studio_projects[0].done,true);
+  assert.equal(tables.studio_documents[7].actor,users.admin.id);
+});
+
+test('size, multi-part structure, missing project and stale list errors never upload files',async()=>{
+  const {start,post,request,tables,blobs}=setup(),id=await start();
+  assert.equal((await post('admin',{}, {'content-length':'1400000'})).status,413);
+  const form=new FormData();form.set('payload','{');
+  assert.equal((await post('admin',form)).status,400);
+  await request('admin','download',{id:'not-an-id',index:0},400);
+  await request('admin','download',{id:uuid(),index:0},404);
+  await request('admin','message',{id,n:0,body:'No current handoff'},409);
+  await request('mentor','propose',{...proposal,file:new File(['text'],'test.docx')},400);
+  tables.studio_projects[0].turn=1;
+  await request('mentor','list',{},409);
+  assert.equal(blobs.size,0);
+});

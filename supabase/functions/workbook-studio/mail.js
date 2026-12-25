@@ -1,0 +1,113 @@
+// Mail goes only to the verified Auth address of the current proposal owner.
+// Never accept a recipient, subject, or action URL from a browser.
+const env = name => Deno.env.get(name);
+const portal = "https://dtkduttacontest.github.io/portal/?workbook=studio";
+const date = new Intl.DateTimeFormat("en-IN", {dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kolkata"});
+const line = String.fromCharCode(10);
+const crlf = String.fromCharCode(13,10);
+
+export function letter(p, row, firstSent, name) {
+  const n = row.turn;
+  const task = n===1 ? "completed questionnaire" : n===3 ? "first review" : n===5 ? "second review" : "final review";
+  const doc = n===1 ? "questionnaire" : n===3 ? "first draft" : n===5 ? "second draft" : "final draft";
+  const due = n===1 ? date.format(new Date(Date.parse(firstSent)+p.target*604800000))+" IST" : "";
+  const brief = n===1 ? "Download the questionnaire, fill it in and submit your completed copy. Your return target is "+due+"."
+    : n>=7 ? "Check the final draft. Approve the workbook or send any corrections you still need."
+    : "Download the "+doc+" and submit your review. Tell us what works, where students may get stuck and what needs changing.";
+  const subject = "Class 8 "+p.title+" • "+(row.kind==="Ready" ? doc+" ready" : "reminder for your "+task);
+  const start = row.kind==="Ready" ? "Your "+doc+" is ready." : "We’re waiting for your "+task+".";
+  const body = ["Hi "+name.trim().split(/\s+/)[0]+",","",row.body||start,
+    p.chapter+" · “"+p.topic+"”","",brief,portal,"",
+    "You’ll keep receiving reminders every Friday at 5 pm EST until you submit your "+task+".",
+    "","Thank you,","D.T.K. Dutta Contest"].join(line);
+  return {subject,body};
+}
+function b64(s) {
+  return btoa(Array.from(new TextEncoder().encode(s), b=>String.fromCharCode(b)).join(""));
+}
+
+async function transport(){
+  const api = env("RESEND_API_KEY"), from = env("WORKBOOK_FROM_EMAIL")||env("RESEND_FROM_EMAIL");
+  if(api && from) return {provider:"resend", async send(to,msg,id) {
+    return await fetch("https://api.resend.com/emails",{
+      method:"POST",headers:{Authorization:"Bearer "+api,"Content-Type":"application/json","Idempotency-Key":"dtk-"+id},
+      body:JSON.stringify({from,to:[to],subject:msg.subject,text:msg.body}),signal:AbortSignal.timeout(12000)
+    });
+  }};
+  const refresh = env("WORKBOOK_GOOGLE_REFRESH_TOKEN")||env("GOOGLE_REFRESH_TOKEN");
+  if(!refresh)return {provider:"missing_mail_authorization"};
+  const response=await fetch("https://oauth2.googleapis.com/token",{
+    method:"POST",body:new URLSearchParams({
+      client_id:env("GOOGLE_CLIENT_ID"), client_secret:env("GOOGLE_CLIENT_SECRET"),
+      refresh_token:refresh, grant_type:"refresh_token"
+    }),signal:AbortSignal.timeout(10000)
+  });
+  const auth=await response.json();
+  if(!response.ok || !auth.access_token)return {provider:"google_refresh_unavailable"};
+  const scopes=String(auth.scope||"").split(" ");
+  if(!scopes.some(s=>["https://www.googleapis.com/auth/gmail.send","https://www.googleapis.com/auth/gmail.compose","https://www.googleapis.com/auth/gmail.modify","https://mail.google.com/"].includes(s))){
+    return {provider:"gmail_send_authorization_needed"};
+  }
+  return {provider:"gmail",async send(to,msg,id){
+    const raw=["To: "+to,"Subject: =?UTF-8?B?"+b64(msg.subject)+"?=","MIME-Version: 1.0",
+      "Message-ID: <"+id+"@dtkduttacontest.github.io>","Content-Type: text/plain; charset=UTF-8",
+      "Content-Transfer-Encoding: base64","",b64(msg.body).match(/.{1,76}/g).join(crlf)].join(crlf);
+    return await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{
+      method:"POST",headers:{Authorization:"Bearer "+auth.access_token,"Content-Type":"application/json"},
+      body:JSON.stringify({raw:b64(raw).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"")}),
+      signal:AbortSignal.timeout(12000)
+    });
+  }};
+}
+
+export async function worker(db, ticket) {
+  if(!/^[\da-f-]{36}$/.test(ticket))return false;
+  const now=new Date().toISOString();
+  const {data:task}=await db.from("studio_tickets").delete().eq("id",ticket).gt("expires_at",now).select("probe").maybeSingle();
+  if(!task)return false;
+  const {data:cleanup}=await db.from("studio_cleanup").select("path").limit(100);
+  if(cleanup?.length){
+    const paths=cleanup.map(r=>r.path);
+    const {error}=await db.storage.from("workbook-studio").remove(paths);
+    if(!error)await db.from("studio_cleanup").delete().in("path",paths);
+  }
+  const {data:queue}=await db.from("studio_mail").select("*").eq("status","queued").lte("due_at",now).order("due_at").limit(15);
+  if(!task.probe&&!queue?.length)return true;
+  const channel=await transport().catch(()=>({provider:"provider_unreachable"}));
+  await db.from("studio_health").upsert({singleton:true,provider:channel.provider,checked_at:now});
+  if(!channel.send||task.probe)return true;
+  for(const row of queue){
+    const {data:claim}=await db.from("studio_mail").update({status:"sending",last_attempt:now,attempts:row.attempts+1})
+      .eq("id",row.id).eq("status","queued").lte("due_at",now).select("id").maybeSingle();
+    if(!claim)continue;
+    const finish=(data)=>db.from("studio_mail").update(data).eq("id",row.id).eq("status","sending");
+    const retry=()=>finish({status:row.attempts>=4?"failed":"queued",due_at:new Date(Date.now()+300000*2**row.attempts).toISOString()});
+    let sending=false;
+    try{
+      const {data:p,error}=await db.from("studio_projects").select("*").eq("id",row.project).maybeSingle();
+      if(error)throw error;
+      if(!p||p.done||p.turn!==row.turn){await finish({status:"cancelled"});continue;}
+      const {data:profile,error:pe}=await db.from("profiles").select("display_name,role,approved_at").eq("id",p.owner).single();
+      const {data:account,error:ae}=await db.auth.admin.getUserById(p.owner);
+      if(pe||ae)throw new Error("Recipient check failed.");
+      const email=account.user?.email;
+      if(!account.user?.email_confirmed_at||!email||/[\r\n,;<>]/.test(email)||
+        !(profile.role==="admin"||(profile.role==="mentor"&&profile.approved_at))){
+        await finish({status:"cancelled"});continue;
+      }
+      const msg=letter(p,row,p.changed_at,profile.display_name);
+      const {data:active,error:check}=await db.from("studio_projects").select("id").eq("id",p.id).eq("turn",row.turn).eq("done",false).maybeSingle();
+      if(check)throw check;
+      if(!active){await finish({status:"cancelled"});continue;}
+      sending=true;
+      const sent=await channel.send(email,msg,row.id);
+      if(sent.ok)await finish({status:"sent",sent_at:new Date().toISOString()});
+      else if(sent.status===429||sent.status>=500)await retry();
+      else await finish({status:"failed"});
+    }catch{
+      if(sending&&channel.provider==="gmail")await finish({status:"failed"});
+      else await retry();
+    }
+  }
+  return true;
+}

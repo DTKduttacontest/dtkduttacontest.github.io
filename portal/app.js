@@ -82,6 +82,10 @@ function isStaff(profile = state.profile) {
   return ["mentor", "admin"].includes(profile?.role);
 }
 
+function canDesignWorkbooks(profile = state.profile) {
+  return profile?.role === "admin" || (profile?.role === "mentor" && Boolean(profile.approved_at));
+}
+
 function statusPill(status) {
   const label = status === "reviewed" ? "Reviewed" : status === "needs_revision" ? "Needs revision" : status === "submitted" ? "Submitted" : "Uploading";
   const className = status === "reviewed" ? "reviewed" : status === "needs_revision" || status === "uploading" ? "pending" : "";
@@ -442,7 +446,73 @@ async function bootAuthenticated() {
     await completeProfile(profileDataFromMetadata(session.user));
     return;
   }
+  if (canDesignWorkbooks() && new URLSearchParams(window.location.search).get("workbook") === "studio") {
+    return openWorkbookStudio();
+  }
   await loadDashboard();
+}
+
+let studioStyles;
+
+function loadStudioStyles() {
+  if (!studioStyles) {
+    studioStyles = new Promise((resolve, reject) => {
+      const sheet = document.createElement("link");
+      sheet.rel = "stylesheet";
+      sheet.href = new URL("./workbook-studio.css?v=studio-20261225", import.meta.url).href;
+      sheet.onload = resolve;
+      sheet.onerror = () => {
+        sheet.remove();
+        studioStyles = null;
+        reject(new Error("Workbook styles could not load."));
+      };
+      document.head.append(sheet);
+    });
+  }
+  return studioStyles;
+}
+
+function clearStudioRoute() {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("workbook") === "studio") {
+    url.searchParams.delete("workbook");
+    window.history.replaceState(window.history.state, "", url);
+  }
+}
+
+async function openWorkbookStudio() {
+  if (!canDesignWorkbooks()) return loadDashboard();
+  const profile = state.profile;
+  app.innerHTML = `<div class="portal-shell">
+    <div class="portal-dashboard-toolbar" style="flex-direction:row;align-items:center;flex-wrap:wrap;margin:0 0 1rem">
+      <button class="portal-back-link" style="margin:0;min-height:44px" id="back-dashboard" type="button">← Back to dashboard</button>
+      <button class="portal-button portal-secondary" id="sign-out" type="button">Sign out</button>
+    </div>
+    <div id="workbook-studio"><div role="status" class="portal-loading">Opening the workbook studio…</div></div>
+  </div>`;
+  const root = document.querySelector("#workbook-studio");
+  const onBack = () => {
+    if (!root.isConnected) return;
+    clearStudioRoute();
+    return loadDashboard();
+  };
+  document.querySelector("#back-dashboard").addEventListener("click", onBack);
+  document.querySelector("#sign-out").addEventListener("click", signOut);
+  try {
+    const [{ mountStudio }, { studioClient }] = await Promise.all([
+      import("./workbook-studio.js?v=studio-20261225"),
+      import("./workbook-client.js?v=studio-20261225"),
+      loadStudioStyles(),
+    ]);
+    if (!root.isConnected || state.profile !== profile) return;
+    const client = studioClient(supabase, profile.id, PORTAL_CONFIG.supabaseUrl);
+    await mountStudio(root, { profile, onBack, ...client });
+  } catch {
+    if (!root.isConnected) return;
+    root.innerHTML = `<p class="portal-notice portal-error" role="alert">The studio couldn’t open. Check your connection and try again.</p>
+      <button type="button" class="portal-button" id="retry-studio">Try again</button>`;
+    root.querySelector("#retry-studio").addEventListener("click", openWorkbookStudio);
+  }
 }
 
 async function loadDashboard() {
@@ -516,6 +586,13 @@ function mentorDashboard() {
   const reviewed = current.filter((submission) => submission.status === "reviewed").length;
   const currentTemplates = state.templates.length;
   return `
+    ${canDesignWorkbooks() ? `<section class="portal-panel portal-dashboard-toolbar" aria-labelledby="portal-studio-title" style="flex-wrap:wrap">
+      <div>
+        <h2 id="portal-studio-title">Class 8 workbook studio</h2>
+        <p class="portal-muted portal-small" style="margin:0">Propose a workbook, complete your questionnaire or review a draft.</p>
+      </div>
+      <a class="portal-button" href="?workbook=studio">Open workbook studio <span aria-hidden="true">→</span></a>
+    </section>` : ""}
     <section class="portal-admin-grid" aria-label="Portal totals">
       <article class="portal-metric"><strong>${current.length}</strong><span>student submissions</span></article>
       <article class="portal-metric"><strong>${reviewed}</strong><span>marked reviewed</span></article>
@@ -950,6 +1027,7 @@ function humanError(message = "") {
 }
 
 async function signOut() {
+  clearStudioRoute();
   await supabase.auth.signOut();
   state.session = null;
   state.user = null;
@@ -979,6 +1057,14 @@ async function initialize() {
   } else if (session) await bootAuthenticated();
   else renderLanding();
   supabase.auth.onAuthStateChange((event, nextSession) => {
+    if (document.querySelector("#workbook-studio") &&
+        (event === "SIGNED_OUT" || (nextSession?.user && nextSession.user.id !== state.profile?.id))) {
+      state.profile = null;
+      state.session = null;
+      state.user = null;
+      renderLanding("Your session changed. Sign in again to open the workbook studio.");
+      return;
+    }
     if (event === "PASSWORD_RECOVERY" && nextSession) {
       state.session = nextSession;
       state.user = nextSession.user;

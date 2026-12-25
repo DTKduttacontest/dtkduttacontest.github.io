@@ -1,0 +1,2207 @@
+{
+ "Biology|0|1": [
+  "2027-04-09",
+  "2027-04-15",
+  "Transport in Plants"
+ ],
+ "Biology|0|2": [
+  "2027-04-09",
+  "2027-04-22",
+  "Transport in Plants"
+ ],
+ "Biology|1|1": [
+  "2027-05-05",
+  "2027-05-11",
+  "Reproduction in Plants"
+ ],
+ "Biology|1|2": [
+  "2027-05-05",
+  "2027-05-18",
+  "Reproduction in Plants"
+ ],
+ "Biology|3|1": [
+  "2027-08-06",
+  "2027-08-12",
+  "Ecosystems"
+ ],
+ "Biology|3|2": [
+  "2027-08-06",
+  "2027-08-19",
+  "Ecosystems"
+ ],
+ "Biology|4|1": [
+  "2027-09-02",
+  "2027-09-08",
+  "Endocrine System and Adolescence"
+ ],
+ "Biology|4|2": [
+  "2027-09-02",
+  "2027-09-15",
+  "Endocrine System and Adolescence"
+ ],
+ "Biology|5|1": [
+  "2027-09-28",
+  "2027-10-04",
+  "The Circulatory System"
+ ],
+ "Biology|5|2": [
+  "2027-09-28",
+  "2027-10-11",
+  "The Circulatory System"
+ ],
+ "Biology|6|1": [
+  "2027-11-25",
+  "2027-12-01",
+  "Nervous System"
+ ],
+ "Biology|6|2": [
+  "2027-11-25",
+  "2027-12-08",
+  "Nervous System"
+ ],
+ "Biology|7|1": [
+  "2028-01-06",
+  "2028-01-12",
+  "Diseases and First Aid"
+ ],
+ "Biology|7|2": [
+  "2028-01-06",
+  "2028-01-19",
+  "Diseases and First Aid"
+ ],
+ "Computer Science|0|1": [
+  "2027-04-09",
+  "2027-04-15",
+  "Introduction to Operating System"
+ ],
+ "Computer Science|0|2": [
+  "2027-04-09",
+  "2027-04-22",
+  "Introduction to Operating System"
+ ],
+ "Computer Science|1|1": [
+  "2027-05-07",
+  "2027-05-13",
+  "Automatic Calculations with Functions & Formulas"
+ ],
+ "Computer Science|1|2": [
+  "2027-05-07",
+  "2027-05-20",
+  "Automatic Calculations with Functions & Formulas"
+ ],
+ "Computer Science|2|1": [
+  "2027-07-14",
+  "2027-07-20",
+  "Visualisation with Excel Charts"
+ ],
+ "Computer Science|2|2": [
+  "2027-07-14",
+  "2027-07-27",
+  "Visualisation with Excel Charts"
+ ],
+ "Computer Science|3|1": [
+  "2027-08-06",
+  "2027-08-12",
+  "Expressing Logic with Algorithms & Flowcharts"
+ ],
+ "Computer Science|3|2": [
+  "2027-08-06",
+  "2027-08-19",
+  "Expressing Logic with Algorithms & Flowcharts"
+ ],
+ "Computer Science|4|1": [
+  "2027-09-04",
+  "2027-09-10",
+  "Programming with Java – 1"
+ ],
+ "Computer Science|4|2": [
+  "2027-09-04",
+  "2027-09-17",
+  "Programming with Java – 1"
+ ],
+ "Computer Science|5|1": [
+  "2027-09-23",
+  "2027-09-29",
+  "Programming with Java – 2"
+ ],
+ "Computer Science|5|2": [
+  "2027-09-23",
+  "2027-10-06",
+  "Programming with Java – 2"
+ ],
+ "Computer Science|6|1": [
+  "2027-12-08",
+  "2027-12-14",
+  "App Basics with App Inventor"
+ ],
+ "Computer Science|6|2": [
+  "2027-12-08",
+  "2027-12-21",
+  "App Basics with App Inventor"
+ ],
+ "English Grammar|0|1": [
+  "2027-03-19",
+  "2027-03-25",
+  "The Sentence"
+ ],
+ "English Grammar|0|2": [
+  "2027-03-19",
+  "2027-04-01",
+  "The Sentence"
+ ],
+ "English Grammar|1|1": [
+  "2027-03-23",
+  "2027-03-29",
+  "Question Tags and Short Answers"
+ ],
+ "English Grammar|1|2": [
+  "2027-03-23",
+  "2027-04-05",
+  "Question Tags and Short Answers"
+ ],
+ "English Grammar|2|1": [
+  "2027-04-01",
+  "2027-04-07",
+  "Anomalous Finites"
+ ],
+ "English Grammar|2|2": [
+  "2027-04-01",
+  "2027-04-14",
+  "Anomalous Finites"
+ ],
+ "English Grammar|3|1": [
+  "2027-04-08",
+  "2027-04-14",
+  "Non-Finite Forms of Verbs"
+ ],
+ "English Grammar|3|2": [
+  "2027-04-08",
+  "2027-04-21",
+  "Non-Finite Forms of Verbs"
+ ],
+ "English Grammar|4|1": [
+  "2027-04-17",
+  "2027-04-23",
+  "Tenses and Their Uses"
+ ],
+ "English Grammar|4|2": [
+  "2027-04-17",
+  "2027-04-30",
+  "Tenses and Their Uses"
+ ],
+ "English Grammar|5|1": [
+  "2027-04-21",
+  "2027-04-27",
+  "Conditional Sentences"
+ ],
+ "English Grammar|5|2": [
+  "2027-04-21",
+  "2027-05-04",
+  "Conditional Sentences"
+ ],
+ "English Grammar|6|1": [
+  "2027-04-27",
+  "2027-05-03",
+  "Voice"
+ ],
+ "English Grammar|6|2": [
+  "2027-04-27",
+  "2027-05-10",
+  "Voice"
+ ],
+ "English Grammar|7|1": [
+  "2027-04-30",
+  "2027-05-06",
+  "Subject and Verb Agreement"
+ ],
+ "English Grammar|7|2": [
+  "2027-04-30",
+  "2027-05-13",
+  "Subject and Verb Agreement"
+ ],
+ "English Grammar|8|1": [
+  "2027-05-08",
+  "2027-05-14",
+  "Pronouns"
+ ],
+ "English Grammar|8|2": [
+  "2027-05-08",
+  "2027-05-21",
+  "Pronouns"
+ ],
+ "English Grammar|9|1": [
+  "2027-05-14",
+  "2027-05-20",
+  "Adjectives"
+ ],
+ "English Grammar|9|2": [
+  "2027-05-14",
+  "2027-05-27",
+  "Adjectives"
+ ],
+ "English Grammar|10|1": [
+  "2027-06-18",
+  "2027-06-24",
+  "Determiners"
+ ],
+ "English Grammar|13|1": [
+  "2027-07-16",
+  "2027-07-22",
+  "Use of Prepositions"
+ ],
+ "English Grammar|13|2": [
+  "2027-07-16",
+  "2027-07-29",
+  "Use of Prepositions"
+ ],
+ "English Grammar|14|1": [
+  "2027-07-20",
+  "2027-07-26",
+  "Use of Conjunctions"
+ ],
+ "English Grammar|14|2": [
+  "2027-07-20",
+  "2027-08-02",
+  "Use of Conjunctions"
+ ],
+ "English Grammar|15|1": [
+  "2027-07-24",
+  "2027-07-30",
+  "Words Used as Different Parts of Speech"
+ ],
+ "English Grammar|15|2": [
+  "2027-07-24",
+  "2027-08-06",
+  "Words Used as Different Parts of Speech"
+ ],
+ "English Grammar|16|1": [
+  "2027-07-31",
+  "2027-08-06",
+  "Common Errors"
+ ],
+ "English Grammar|16|2": [
+  "2027-07-31",
+  "2027-08-13",
+  "Common Errors"
+ ],
+ "English Grammar|17|1": [
+  "2027-08-10",
+  "2027-08-16",
+  "Vocabulary and Rich Expression"
+ ],
+ "English Grammar|17|2": [
+  "2027-08-10",
+  "2027-08-23",
+  "Vocabulary and Rich Expression"
+ ],
+ "English Grammar|18|1": [
+  "2027-08-23",
+  "2027-08-29",
+  "Word Building"
+ ],
+ "English Grammar|18|2": [
+  "2027-08-23",
+  "2027-09-05",
+  "Word Building"
+ ],
+ "English Grammar|19|1": [
+  "2027-08-26",
+  "2027-09-01",
+  "One-Word Substitution"
+ ],
+ "English Grammar|19|2": [
+  "2027-08-26",
+  "2027-09-08",
+  "One-Word Substitution"
+ ],
+ "English Grammar|20|1": [
+  "2027-09-01",
+  "2027-09-07",
+  "Phrasal Verbs"
+ ],
+ "English Grammar|20|2": [
+  "2027-09-01",
+  "2027-09-14",
+  "Phrasal Verbs"
+ ],
+ "English Grammar|21|1": [
+  "2027-09-07",
+  "2027-09-13",
+  "Phrases"
+ ],
+ "English Grammar|21|2": [
+  "2027-09-07",
+  "2027-09-20",
+  "Phrases"
+ ],
+ "English Grammar|22|1": [
+  "2027-09-13",
+  "2027-09-19",
+  "Clauses"
+ ],
+ "English Grammar|22|2": [
+  "2027-09-13",
+  "2027-09-26",
+  "Clauses"
+ ],
+ "English Grammar|23|1": [
+  "2027-09-18",
+  "2027-09-24",
+  "Synthesis"
+ ],
+ "English Grammar|23|2": [
+  "2027-09-18",
+  "2027-10-01",
+  "Synthesis"
+ ],
+ "English Grammar|24|1": [
+  "2027-09-24",
+  "2027-09-30",
+  "Synthesis (Contd.) – Part 2"
+ ],
+ "English Grammar|24|2": [
+  "2027-09-24",
+  "2027-10-07",
+  "Synthesis (Contd.) – Part 2"
+ ],
+ "English Grammar|25|1": [
+  "2027-09-30",
+  "2027-10-06",
+  "Synthesis (Contd.) – Part 3"
+ ],
+ "English Grammar|26|1": [
+  "2027-10-28",
+  "2027-11-03",
+  "Transformation of Sentences"
+ ],
+ "English Grammar|26|2": [
+  "2027-10-28",
+  "2027-11-10",
+  "Transformation of Sentences"
+ ],
+ "English Grammar|27|1": [
+  "2027-11-13",
+  "2027-11-19",
+  "Transformation of Sentences (Contd.)"
+ ],
+ "English Grammar|27|2": [
+  "2027-11-13",
+  "2027-11-26",
+  "Transformation of Sentences (Contd.)"
+ ],
+ "English Grammar|28|1": [
+  "2027-11-18",
+  "2027-11-24",
+  "Sequence of Tenses"
+ ],
+ "English Grammar|28|2": [
+  "2027-11-18",
+  "2027-12-01",
+  "Sequence of Tenses"
+ ],
+ "English Grammar|29|1": [
+  "2027-11-24",
+  "2027-11-30",
+  "Direct and Indirect Speech"
+ ],
+ "English Grammar|29|2": [
+  "2027-11-24",
+  "2027-12-07",
+  "Direct and Indirect Speech"
+ ],
+ "English Grammar|30|1": [
+  "2027-11-30",
+  "2027-12-06",
+  "Punctuation and Capitalisation"
+ ],
+ "English Grammar|30|2": [
+  "2027-11-30",
+  "2027-12-13",
+  "Punctuation and Capitalisation"
+ ],
+ "English Grammar|31|1": [
+  "2027-12-06",
+  "2027-12-12",
+  "Comprehension"
+ ],
+ "English Grammar|31|2": [
+  "2027-12-06",
+  "2027-12-19",
+  "Comprehension"
+ ],
+ "English Grammar|32|1": [
+  "2027-12-11",
+  "2027-12-17",
+  "Dialogue Writing"
+ ],
+ "English Grammar|32|2": [
+  "2027-12-11",
+  "2027-12-24",
+  "Dialogue Writing"
+ ],
+ "English Grammar|33|1": [
+  "2027-12-17",
+  "2027-12-23",
+  "Paragraph Writing"
+ ],
+ "English Grammar|33|2": [
+  "2027-12-17",
+  "2027-12-30",
+  "Paragraph Writing"
+ ],
+ "English Grammar|34|1": [
+  "2028-01-08",
+  "2028-01-14",
+  "Story Writing"
+ ],
+ "English Grammar|34|2": [
+  "2028-01-08",
+  "2028-01-21",
+  "Story Writing"
+ ],
+ "English Grammar|35|1": [
+  "2028-01-14",
+  "2028-01-20",
+  "Letter Writing"
+ ],
+ "English Grammar|35|2": [
+  "2028-01-14",
+  "2028-01-27",
+  "Letter Writing"
+ ],
+ "English Grammar|36|1": [
+  "2028-01-20",
+  "2028-01-26",
+  "Essay Writing"
+ ],
+ "English Literature|0|1": [
+  "2027-03-27",
+  "2027-04-02",
+  "The Shoemaker"
+ ],
+ "English Literature|0|2": [
+  "2027-03-27",
+  "2027-04-09",
+  "The Shoemaker"
+ ],
+ "English Literature|1|1": [
+  "2027-04-09",
+  "2027-04-15",
+  "Ode to Autumn"
+ ],
+ "English Literature|1|2": [
+  "2027-04-09",
+  "2027-04-22",
+  "Ode to Autumn"
+ ],
+ "English Literature|2|1": [
+  "2027-04-22",
+  "2027-04-28",
+  "Thank You, Jeeves"
+ ],
+ "English Literature|2|2": [
+  "2027-04-22",
+  "2027-05-05",
+  "Thank You, Jeeves"
+ ],
+ "English Literature|3|1": [
+  "2027-05-05",
+  "2027-05-11",
+  "El-ahrairah and the Black Rabbit of Inlé"
+ ],
+ "English Literature|3|2": [
+  "2027-05-05",
+  "2027-05-18",
+  "El-ahrairah and the Black Rabbit of Inlé"
+ ],
+ "English Literature|4|1": [
+  "2027-06-18",
+  "2027-06-24",
+  "Lines Written in Early Spring"
+ ],
+ "English Literature|6|1": [
+  "2027-07-24",
+  "2027-07-30",
+  "The Time Machine"
+ ],
+ "English Literature|6|2": [
+  "2027-07-24",
+  "2027-08-06",
+  "The Time Machine"
+ ],
+ "English Literature|7|1": [
+  "2027-08-06",
+  "2027-08-12",
+  "The Bells"
+ ],
+ "English Literature|7|2": [
+  "2027-08-06",
+  "2027-08-19",
+  "The Bells"
+ ],
+ "English Literature|8|1": [
+  "2027-08-20",
+  "2027-08-26",
+  "Media: Then and Now"
+ ],
+ "English Literature|8|2": [
+  "2027-08-20",
+  "2027-09-02",
+  "Media: Then and Now"
+ ],
+ "English Literature|9|1": [
+  "2027-09-02",
+  "2027-09-08",
+  "The Twisted Trial"
+ ],
+ "English Literature|9|2": [
+  "2027-09-02",
+  "2027-09-15",
+  "The Twisted Trial"
+ ],
+ "English Literature|10|1": [
+  "2027-09-15",
+  "2027-09-21",
+  "Ode to a Skylark"
+ ],
+ "English Literature|10|2": [
+  "2027-09-15",
+  "2027-09-28",
+  "Ode to a Skylark"
+ ],
+ "English Literature|11|1": [
+  "2027-09-28",
+  "2027-10-04",
+  "The Adventure of the Engineer’s Thumb"
+ ],
+ "English Literature|11|2": [
+  "2027-09-28",
+  "2027-10-11",
+  "The Adventure of the Engineer’s Thumb"
+ ],
+ "English Literature|12|1": [
+  "2027-11-12",
+  "2027-11-18",
+  "The Postmaster"
+ ],
+ "English Literature|12|2": [
+  "2027-11-12",
+  "2027-11-25",
+  "The Postmaster"
+ ],
+ "English Literature|13|1": [
+  "2027-11-25",
+  "2027-12-01",
+  "The Charge of the Light Brigade"
+ ],
+ "English Literature|13|2": [
+  "2027-11-25",
+  "2027-12-08",
+  "The Charge of the Light Brigade"
+ ],
+ "English Literature|14|1": [
+  "2027-12-08",
+  "2027-12-14",
+  "Getting Ready for Adventure"
+ ],
+ "English Literature|14|2": [
+  "2027-12-08",
+  "2027-12-21",
+  "Getting Ready for Adventure"
+ ],
+ "English Literature|15|1": [
+  "2028-01-06",
+  "2028-01-12",
+  "A Cry Against Exploitation"
+ ],
+ "English Literature|15|2": [
+  "2028-01-06",
+  "2028-01-19",
+  "A Cry Against Exploitation"
+ ],
+ "English Literature|16|1": [
+  "2028-01-19",
+  "2028-01-25",
+  "A Musical Instrument"
+ ],
+ "General Knowledge|0|1": [
+  "2027-03-17",
+  "2027-03-23",
+  "Seven Sisters of India"
+ ],
+ "General Knowledge|0|2": [
+  "2027-03-17",
+  "2027-03-30",
+  "Seven Sisters of India"
+ ],
+ "General Knowledge|1|1": [
+  "2027-03-23",
+  "2027-03-29",
+  "The Dynamic Duos"
+ ],
+ "General Knowledge|1|2": [
+  "2027-03-23",
+  "2027-04-05",
+  "The Dynamic Duos"
+ ],
+ "General Knowledge|2|1": [
+  "2027-04-02",
+  "2027-04-08",
+  "States of Central India"
+ ],
+ "General Knowledge|2|2": [
+  "2027-04-02",
+  "2027-04-15",
+  "States of Central India"
+ ],
+ "General Knowledge|3|1": [
+  "2027-04-08",
+  "2027-04-14",
+  "Indian Missiles"
+ ],
+ "General Knowledge|3|2": [
+  "2027-04-08",
+  "2027-04-21",
+  "Indian Missiles"
+ ],
+ "General Knowledge|4|1": [
+  "2027-04-14",
+  "2027-04-20",
+  "Indian Defence Aircrafts"
+ ],
+ "General Knowledge|4|2": [
+  "2027-04-14",
+  "2027-04-27",
+  "Indian Defence Aircrafts"
+ ],
+ "General Knowledge|5|1": [
+  "2027-04-19",
+  "2027-04-25",
+  "Major Awards of India"
+ ],
+ "General Knowledge|5|2": [
+  "2027-04-19",
+  "2027-05-02",
+  "Major Awards of India"
+ ],
+ "General Knowledge|6|1": [
+  "2027-04-24",
+  "2027-04-30",
+  "India’s Defence"
+ ],
+ "General Knowledge|6|2": [
+  "2027-04-24",
+  "2027-05-07",
+  "India’s Defence"
+ ],
+ "General Knowledge|7|1": [
+  "2027-04-27",
+  "2027-05-03",
+  "Former Indian Princely States"
+ ],
+ "General Knowledge|7|2": [
+  "2027-04-27",
+  "2027-05-10",
+  "Former Indian Princely States"
+ ],
+ "General Knowledge|8|1": [
+  "2027-04-30",
+  "2027-05-06",
+  "Constitutional Bodies of India"
+ ],
+ "General Knowledge|8|2": [
+  "2027-04-30",
+  "2027-05-13",
+  "Constitutional Bodies of India"
+ ],
+ "General Knowledge|9|1": [
+  "2027-05-03",
+  "2027-05-09",
+  "Ranges of India"
+ ],
+ "General Knowledge|9|2": [
+  "2027-05-03",
+  "2027-05-16",
+  "Ranges of India"
+ ],
+ "General Knowledge|10|1": [
+  "2027-05-05",
+  "2027-05-11",
+  "Developments in India"
+ ],
+ "General Knowledge|10|2": [
+  "2027-05-05",
+  "2027-05-18",
+  "Developments in India"
+ ],
+ "General Knowledge|11|1": [
+  "2027-05-11",
+  "2027-05-17",
+  "Indian Artists and Works of Art"
+ ],
+ "General Knowledge|11|2": [
+  "2027-05-11",
+  "2027-05-24",
+  "Indian Artists and Works of Art"
+ ],
+ "General Knowledge|12|1": [
+  "2027-05-14",
+  "2027-05-20",
+  "India and its Religions"
+ ],
+ "General Knowledge|12|2": [
+  "2027-05-14",
+  "2027-05-27",
+  "India and its Religions"
+ ],
+ "General Knowledge|13|1": [
+  "2027-06-17",
+  "2027-06-23",
+  "Great Photographers"
+ ],
+ "General Knowledge|13|2": [
+  "2027-06-17",
+  "2027-06-30",
+  "Great Photographers"
+ ],
+ "General Knowledge|14|1": [
+  "2027-06-19",
+  "2027-06-25",
+  "Heads of the Important International Offices"
+ ],
+ "General Knowledge|18|1": [
+  "2027-07-16",
+  "2027-07-22",
+  "Architectural Masterpieces of the World"
+ ],
+ "General Knowledge|18|2": [
+  "2027-07-16",
+  "2027-07-29",
+  "Architectural Masterpieces of the World"
+ ],
+ "General Knowledge|19|1": [
+  "2027-07-22",
+  "2027-07-28",
+  "Popular Dances of the World"
+ ],
+ "General Knowledge|19|2": [
+  "2027-07-22",
+  "2027-08-04",
+  "Popular Dances of the World"
+ ],
+ "General Knowledge|20|1": [
+  "2027-07-28",
+  "2027-08-03",
+  "Natural Wonders of the World"
+ ],
+ "General Knowledge|20|2": [
+  "2027-07-28",
+  "2027-08-10",
+  "Natural Wonders of the World"
+ ],
+ "General Knowledge|21|1": [
+  "2027-08-02",
+  "2027-08-08",
+  "Waterbodies of the World"
+ ],
+ "General Knowledge|21|2": [
+  "2027-08-02",
+  "2027-08-15",
+  "Waterbodies of the World"
+ ],
+ "General Knowledge|22|1": [
+  "2027-08-05",
+  "2027-08-11",
+  "International Airport Codes"
+ ],
+ "General Knowledge|22|2": [
+  "2027-08-05",
+  "2027-08-18",
+  "International Airport Codes"
+ ],
+ "General Knowledge|23|1": [
+  "2027-08-07",
+  "2027-08-13",
+  "Space Agencies of the World"
+ ],
+ "General Knowledge|23|2": [
+  "2027-08-07",
+  "2027-08-20",
+  "Space Agencies of the World"
+ ],
+ "General Knowledge|24|1": [
+  "2027-08-10",
+  "2027-08-16",
+  "Famous Eponyms"
+ ],
+ "General Knowledge|24|2": [
+  "2027-08-10",
+  "2027-08-23",
+  "Famous Eponyms"
+ ],
+ "General Knowledge|25|1": [
+  "2027-08-13",
+  "2027-08-19",
+  "Famous Quotes by Great Leaders"
+ ],
+ "General Knowledge|25|2": [
+  "2027-08-13",
+  "2027-08-26",
+  "Famous Quotes by Great Leaders"
+ ],
+ "General Knowledge|26|1": [
+  "2027-08-16",
+  "2027-08-22",
+  "Famous Universities of the World"
+ ],
+ "General Knowledge|26|2": [
+  "2027-08-16",
+  "2027-08-29",
+  "Famous Universities of the World"
+ ],
+ "General Knowledge|27|1": [
+  "2027-08-21",
+  "2027-08-27",
+  "Grand Slam Tournaments"
+ ],
+ "General Knowledge|27|2": [
+  "2027-08-21",
+  "2027-09-03",
+  "Grand Slam Tournaments"
+ ],
+ "General Knowledge|28|1": [
+  "2027-08-24",
+  "2027-08-30",
+  "Women Sports Personalities"
+ ],
+ "General Knowledge|28|2": [
+  "2027-08-24",
+  "2027-09-06",
+  "Women Sports Personalities"
+ ],
+ "General Knowledge|29|1": [
+  "2027-08-26",
+  "2027-09-01",
+  "Unmatched Sporting Achievements"
+ ],
+ "General Knowledge|29|2": [
+  "2027-08-26",
+  "2027-09-08",
+  "Unmatched Sporting Achievements"
+ ],
+ "General Knowledge|30|1": [
+  "2027-08-30",
+  "2027-09-05",
+  "Formula 1"
+ ],
+ "General Knowledge|30|2": [
+  "2027-08-30",
+  "2027-09-12",
+  "Formula 1"
+ ],
+ "General Knowledge|31|1": [
+  "2027-09-01",
+  "2027-09-07",
+  "International Sports Organisations"
+ ],
+ "General Knowledge|31|2": [
+  "2027-09-01",
+  "2027-09-14",
+  "International Sports Organisations"
+ ],
+ "General Knowledge|32|1": [
+  "2027-09-07",
+  "2027-09-13",
+  "Tokyo Olympics 2020"
+ ],
+ "General Knowledge|32|2": [
+  "2027-09-07",
+  "2027-09-20",
+  "Tokyo Olympics 2020"
+ ],
+ "General Knowledge|33|1": [
+  "2027-09-09",
+  "2027-09-15",
+  "Tit-Bits of Sports"
+ ],
+ "General Knowledge|33|2": [
+  "2027-09-09",
+  "2027-09-22",
+  "Tit-Bits of Sports"
+ ],
+ "General Knowledge|34|1": [
+  "2027-09-11",
+  "2027-09-17",
+  "Memoirs of Famous Personalities"
+ ],
+ "General Knowledge|34|2": [
+  "2027-09-11",
+  "2027-09-24",
+  "Memoirs of Famous Personalities"
+ ],
+ "General Knowledge|35|1": [
+  "2027-09-15",
+  "2027-09-21",
+  "World Literature"
+ ],
+ "General Knowledge|35|2": [
+  "2027-09-15",
+  "2027-09-28",
+  "World Literature"
+ ],
+ "General Knowledge|36|1": [
+  "2027-09-17",
+  "2027-09-23",
+  "Children’s Literature"
+ ],
+ "General Knowledge|36|2": [
+  "2027-09-17",
+  "2027-09-30",
+  "Children’s Literature"
+ ],
+ "General Knowledge|37|1": [
+  "2027-09-20",
+  "2027-09-26",
+  "Indian Novelists"
+ ],
+ "General Knowledge|37|2": [
+  "2027-09-20",
+  "2027-10-03",
+  "Indian Novelists"
+ ],
+ "General Knowledge|38|1": [
+  "2027-09-23",
+  "2027-09-29",
+  "Famous Fictional Detectives"
+ ],
+ "General Knowledge|38|2": [
+  "2027-09-23",
+  "2027-10-06",
+  "Famous Fictional Detectives"
+ ],
+ "General Knowledge|39|1": [
+  "2027-09-25",
+  "2027-10-01",
+  "New Generation Words"
+ ],
+ "General Knowledge|39|2": [
+  "2027-09-25",
+  "2027-10-08",
+  "New Generation Words"
+ ],
+ "General Knowledge|40|1": [
+  "2027-09-28",
+  "2027-10-04",
+  "Common Foreign Words and Phrases"
+ ],
+ "General Knowledge|40|2": [
+  "2027-09-28",
+  "2027-10-11",
+  "Common Foreign Words and Phrases"
+ ],
+ "General Knowledge|41|1": [
+  "2027-10-01",
+  "2027-10-07",
+  "New Age Abbreviations"
+ ],
+ "General Knowledge|42|1": [
+  "2027-10-26",
+  "2027-11-01",
+  "Global Indians"
+ ],
+ "General Knowledge|42|2": [
+  "2027-10-26",
+  "2027-11-08",
+  "Global Indians"
+ ],
+ "General Knowledge|43|1": [
+  "2027-10-28",
+  "2027-11-03",
+  "Indian Environmentalists"
+ ],
+ "General Knowledge|43|2": [
+  "2027-10-28",
+  "2027-11-10",
+  "Indian Environmentalists"
+ ],
+ "General Knowledge|44|1": [
+  "2027-11-11",
+  "2027-11-17",
+  "Peaceful Energy"
+ ],
+ "General Knowledge|44|2": [
+  "2027-11-11",
+  "2027-11-24",
+  "Peaceful Energy"
+ ],
+ "General Knowledge|45|1": [
+  "2027-11-13",
+  "2027-11-19",
+  "Environment Conservation Organisations"
+ ],
+ "General Knowledge|45|2": [
+  "2027-11-13",
+  "2027-11-26",
+  "Environment Conservation Organisations"
+ ],
+ "General Knowledge|46|1": [
+  "2027-11-16",
+  "2027-11-22",
+  "Electricity"
+ ],
+ "General Knowledge|46|2": [
+  "2027-11-16",
+  "2027-11-29",
+  "Electricity"
+ ],
+ "General Knowledge|47|1": [
+  "2027-11-19",
+  "2027-11-25",
+  "Defensive Animals"
+ ],
+ "General Knowledge|47|2": [
+  "2027-11-19",
+  "2027-12-02",
+  "Defensive Animals"
+ ],
+ "General Knowledge|48|1": [
+  "2027-11-22",
+  "2027-11-28",
+  "India’s Fauna"
+ ],
+ "General Knowledge|48|2": [
+  "2027-11-22",
+  "2027-12-05",
+  "India’s Fauna"
+ ],
+ "General Knowledge|49|1": [
+  "2027-11-25",
+  "2027-12-01",
+  "Deadly Flora"
+ ],
+ "General Knowledge|49|2": [
+  "2027-11-25",
+  "2027-12-08",
+  "Deadly Flora"
+ ],
+ "General Knowledge|50|1": [
+  "2027-11-27",
+  "2027-12-03",
+  "The World of Science"
+ ],
+ "General Knowledge|50|2": [
+  "2027-11-27",
+  "2027-12-10",
+  "The World of Science"
+ ],
+ "General Knowledge|51|1": [
+  "2027-11-30",
+  "2027-12-06",
+  "Food and Nutrition"
+ ],
+ "General Knowledge|51|2": [
+  "2027-11-30",
+  "2027-12-13",
+  "Food and Nutrition"
+ ],
+ "General Knowledge|52|1": [
+  "2027-12-03",
+  "2027-12-09",
+  "Medicinal Leaves"
+ ],
+ "General Knowledge|52|2": [
+  "2027-12-03",
+  "2027-12-16",
+  "Medicinal Leaves"
+ ],
+ "General Knowledge|53|1": [
+  "2027-12-06",
+  "2027-12-12",
+  "Effects of Diseases on our Body"
+ ],
+ "General Knowledge|53|2": [
+  "2027-12-06",
+  "2027-12-19",
+  "Effects of Diseases on our Body"
+ ],
+ "General Knowledge|54|1": [
+  "2027-12-08",
+  "2027-12-14",
+  "Branches of Medical Science"
+ ],
+ "General Knowledge|54|2": [
+  "2027-12-08",
+  "2027-12-21",
+  "Branches of Medical Science"
+ ],
+ "General Knowledge|55|1": [
+  "2027-12-11",
+  "2027-12-17",
+  "Fascinating Planet Facts"
+ ],
+ "General Knowledge|55|2": [
+  "2027-12-11",
+  "2027-12-24",
+  "Fascinating Planet Facts"
+ ],
+ "General Knowledge|56|1": [
+  "2027-12-14",
+  "2027-12-20",
+  "Science and Technology"
+ ],
+ "General Knowledge|56|2": [
+  "2027-12-14",
+  "2027-12-27",
+  "Science and Technology"
+ ],
+ "General Knowledge|57|1": [
+  "2027-12-16",
+  "2027-12-22",
+  "Nomenclature"
+ ],
+ "General Knowledge|57|2": [
+  "2027-12-16",
+  "2027-12-29",
+  "Nomenclature"
+ ],
+ "General Knowledge|58|1": [
+  "2027-12-20",
+  "2027-12-26",
+  "Analogy"
+ ],
+ "General Knowledge|58|2": [
+  "2027-12-20",
+  "2028-01-02",
+  "Analogy"
+ ],
+ "General Knowledge|59|1": [
+  "2028-01-07",
+  "2028-01-13",
+  "Blood Relations"
+ ],
+ "General Knowledge|59|2": [
+  "2028-01-07",
+  "2028-01-20",
+  "Blood Relations"
+ ],
+ "General Knowledge|60|1": [
+  "2028-01-10",
+  "2028-01-16",
+  "Classification"
+ ],
+ "General Knowledge|60|2": [
+  "2028-01-10",
+  "2028-01-23",
+  "Classification"
+ ],
+ "General Knowledge|61|1": [
+  "2028-01-13",
+  "2028-01-19",
+  "Coding-Decoding"
+ ],
+ "General Knowledge|61|2": [
+  "2028-01-13",
+  "2028-01-26",
+  "Coding-Decoding"
+ ],
+ "General Knowledge|62|1": [
+  "2028-01-15",
+  "2028-01-21",
+  "Interesting Hobbies"
+ ],
+ "General Knowledge|62|2": [
+  "2028-01-15",
+  "2028-01-28",
+  "Interesting Hobbies"
+ ],
+ "General Knowledge|63|1": [
+  "2028-01-18",
+  "2028-01-24",
+  "Life Skills"
+ ],
+ "General Knowledge|63|2": [
+  "2028-01-18",
+  "2028-01-31",
+  "Life Skills"
+ ],
+ "General Knowledge|64|1": [
+  "2028-01-21",
+  "2028-01-27",
+  "Value Education"
+ ],
+ "General Knowledge|65|1": [
+  "2028-01-24",
+  "2028-01-30",
+  "Locate Directions"
+ ],
+ "Geography|0|1": [
+  "2027-04-03",
+  "2027-04-09",
+  "Representation of Geographical Features through Contours"
+ ],
+ "Geography|0|2": [
+  "2027-04-03",
+  "2027-04-16",
+  "Representation of Geographical Features through Contours"
+ ],
+ "Geography|1|1": [
+  "2027-04-26",
+  "2027-05-02",
+  "Population Dynamics"
+ ],
+ "Geography|1|2": [
+  "2027-04-26",
+  "2027-05-09",
+  "Population Dynamics"
+ ],
+ "Geography|2|1": [
+  "2027-06-17",
+  "2027-06-23",
+  "Migration"
+ ],
+ "Geography|2|2": [
+  "2027-06-17",
+  "2027-06-30",
+  "Migration"
+ ],
+ "Geography|4|1": [
+  "2027-08-07",
+  "2027-08-13",
+  "Natural and Human-made Disasters"
+ ],
+ "Geography|4|2": [
+  "2027-08-07",
+  "2027-08-20",
+  "Natural and Human-made Disasters"
+ ],
+ "Geography|5|1": [
+  "2027-09-04",
+  "2027-09-10",
+  "Asia: the Largest Continent"
+ ],
+ "Geography|5|2": [
+  "2027-09-04",
+  "2027-09-17",
+  "Asia: the Largest Continent"
+ ],
+ "Geography|6|1": [
+  "2027-11-11",
+  "2027-11-17",
+  "India: Location, Political Divisions and Physiography"
+ ],
+ "Geography|6|2": [
+  "2027-11-11",
+  "2027-11-24",
+  "India: Location, Political Divisions and Physiography"
+ ],
+ "Geography|7|1": [
+  "2027-12-08",
+  "2027-12-14",
+  "India: Climate"
+ ],
+ "Geography|7|2": [
+  "2027-12-08",
+  "2027-12-21",
+  "India: Climate"
+ ],
+ "Geography|8|1": [
+  "2028-01-12",
+  "2028-01-18",
+  "India: Natural Vegetation, Wildlife and Conservation"
+ ],
+ "Geography|8|2": [
+  "2028-01-12",
+  "2028-01-25",
+  "India: Natural Vegetation, Wildlife and Conservation"
+ ],
+ "Hindi Grammar|0|1": [
+  "2027-03-23",
+  "2027-03-29",
+  "भाषा-विचार (Philology)"
+ ],
+ "Hindi Grammar|0|2": [
+  "2027-03-23",
+  "2027-04-05",
+  "भाषा-विचार (Philology)"
+ ],
+ "Hindi Grammar|1|1": [
+  "2027-04-01",
+  "2027-04-07",
+  "वर्ण-विचार (Phonology)"
+ ],
+ "Hindi Grammar|1|2": [
+  "2027-04-01",
+  "2027-04-14",
+  "वर्ण-विचार (Phonology)"
+ ],
+ "Hindi Grammar|2|1": [
+  "2027-04-09",
+  "2027-04-15",
+  "संधि (Joining)"
+ ],
+ "Hindi Grammar|2|2": [
+  "2027-04-09",
+  "2027-04-22",
+  "संधि (Joining)"
+ ],
+ "Hindi Grammar|3|1": [
+  "2027-04-17",
+  "2027-04-23",
+  "शब्द-विचार (Morphology)"
+ ],
+ "Hindi Grammar|3|2": [
+  "2027-04-17",
+  "2027-04-30",
+  "शब्द-विचार (Morphology)"
+ ],
+ "Hindi Grammar|4|1": [
+  "2027-04-29",
+  "2027-05-05",
+  "शब्द-भंडार (Vocabulary)"
+ ],
+ "Hindi Grammar|4|2": [
+  "2027-04-29",
+  "2027-05-12",
+  "शब्द-भंडार (Vocabulary)"
+ ],
+ "Hindi Grammar|5|1": [
+  "2027-06-21",
+  "2027-06-27",
+  "उपसर्ग, प्रत्यय एवम् समास (Prefix, Suffix & Compound)"
+ ],
+ "Hindi Grammar|7|1": [
+  "2027-07-29",
+  "2027-08-04",
+  "लिंग, वचन और कारक (Gender, Number & Case)"
+ ],
+ "Hindi Grammar|7|2": [
+  "2027-07-29",
+  "2027-08-11",
+  "लिंग, वचन और कारक (Gender, Number & Case)"
+ ],
+ "Hindi Grammar|8|1": [
+  "2027-08-04",
+  "2027-08-10",
+  "सर्वनाम (Pronoun)"
+ ],
+ "Hindi Grammar|8|2": [
+  "2027-08-04",
+  "2027-08-17",
+  "सर्वनाम (Pronoun)"
+ ],
+ "Hindi Grammar|9|1": [
+  "2027-08-16",
+  "2027-08-22",
+  "विशेषण (Adjective)"
+ ],
+ "Hindi Grammar|9|2": [
+  "2027-08-16",
+  "2027-08-29",
+  "विशेषण (Adjective)"
+ ],
+ "Hindi Grammar|10|1": [
+  "2027-08-26",
+  "2027-09-01",
+  "क्रिया (Verb)"
+ ],
+ "Hindi Grammar|10|2": [
+  "2027-08-26",
+  "2027-09-08",
+  "क्रिया (Verb)"
+ ],
+ "Hindi Grammar|11|1": [
+  "2027-09-01",
+  "2027-09-07",
+  "काल (Tense)"
+ ],
+ "Hindi Grammar|11|2": [
+  "2027-09-01",
+  "2027-09-14",
+  "काल (Tense)"
+ ],
+ "Hindi Grammar|12|1": [
+  "2027-09-08",
+  "2027-09-14",
+  "वाच्य (Voice)"
+ ],
+ "Hindi Grammar|12|2": [
+  "2027-09-08",
+  "2027-09-21",
+  "वाच्य (Voice)"
+ ],
+ "Hindi Grammar|13|1": [
+  "2027-09-18",
+  "2027-09-24",
+  "अविकारी शब्द (In-Declinable Words)"
+ ],
+ "Hindi Grammar|13|2": [
+  "2027-09-18",
+  "2027-10-01",
+  "अविकारी शब्द (In-Declinable Words)"
+ ],
+ "Hindi Grammar|14|1": [
+  "2027-09-24",
+  "2027-09-30",
+  "पद-परिचय (Parsing)"
+ ],
+ "Hindi Grammar|14|2": [
+  "2027-09-24",
+  "2027-10-07",
+  "पद-परिचय (Parsing)"
+ ],
+ "Hindi Grammar|15|1": [
+  "2027-09-30",
+  "2027-10-06",
+  "वाक्य-विचार (Sentence)"
+ ],
+ "Hindi Grammar|16|1": [
+  "2027-10-26",
+  "2027-11-01",
+  "विराम-चिह्न (Punctuation)"
+ ],
+ "Hindi Grammar|16|2": [
+  "2027-10-26",
+  "2027-11-08",
+  "विराम-चिह्न (Punctuation)"
+ ],
+ "Hindi Grammar|17|1": [
+  "2027-11-19",
+  "2027-11-25",
+  "मुहावरे और लोकोक्तियाँ (Idioms and Proverbs)"
+ ],
+ "Hindi Grammar|17|2": [
+  "2027-11-19",
+  "2027-12-02",
+  "मुहावरे और लोकोक्तियाँ (Idioms and Proverbs)"
+ ],
+ "Hindi Grammar|18|1": [
+  "2027-11-25",
+  "2027-12-01",
+  "शुद्ध और अशुद्ध वाक्य (Common Errors in Sentences)"
+ ],
+ "Hindi Grammar|18|2": [
+  "2027-11-25",
+  "2027-12-08",
+  "शुद्ध और अशुद्ध वाक्य (Common Errors in Sentences)"
+ ],
+ "Hindi Grammar|19|1": [
+  "2027-12-06",
+  "2027-12-12",
+  "अपठित बोध (Unseen Comprehension)"
+ ],
+ "Hindi Grammar|19|2": [
+  "2027-12-06",
+  "2027-12-19",
+  "अपठित बोध (Unseen Comprehension)"
+ ],
+ "Hindi Grammar|20|1": [
+  "2027-12-11",
+  "2027-12-17",
+  "संवाद-लेखन (Dialogue Writing)"
+ ],
+ "Hindi Grammar|20|2": [
+  "2027-12-11",
+  "2027-12-24",
+  "संवाद-लेखन (Dialogue Writing)"
+ ],
+ "Hindi Grammar|21|1": [
+  "2027-12-17",
+  "2027-12-23",
+  "विज्ञापन-लेखन (Advertisement Writing)"
+ ],
+ "Hindi Grammar|21|2": [
+  "2027-12-17",
+  "2027-12-30",
+  "विज्ञापन-लेखन (Advertisement Writing)"
+ ],
+ "Hindi Grammar|22|1": [
+  "2028-01-06",
+  "2028-01-12",
+  "सार-लेखन (Summary Writing)"
+ ],
+ "Hindi Grammar|22|2": [
+  "2028-01-06",
+  "2028-01-19",
+  "सार-लेखन (Summary Writing)"
+ ],
+ "Hindi Grammar|23|1": [
+  "2028-01-17",
+  "2028-01-23",
+  "पत्र-लेखन (Letter Writing)"
+ ],
+ "Hindi Grammar|23|2": [
+  "2028-01-17",
+  "2028-01-30",
+  "पत्र-लेखन (Letter Writing)"
+ ],
+ "Hindi Grammar|24|1": [
+  "2028-01-24",
+  "2028-01-30",
+  "अलंकार (Figure of Speech)"
+ ],
+ "Hindi Literature|0|1": [
+  "2027-03-25",
+  "2027-03-31",
+  "तोड़ती पत्थर"
+ ],
+ "Hindi Literature|0|2": [
+  "2027-03-25",
+  "2027-04-07",
+  "तोड़ती पत्थर"
+ ],
+ "Hindi Literature|1|1": [
+  "2027-04-17",
+  "2027-04-23",
+  "कंचा"
+ ],
+ "Hindi Literature|1|2": [
+  "2027-04-17",
+  "2027-04-30",
+  "कंचा"
+ ],
+ "Hindi Literature|2|1": [
+  "2027-05-04",
+  "2027-05-10",
+  "काबुली वाला"
+ ],
+ "Hindi Literature|2|2": [
+  "2027-05-04",
+  "2027-05-17",
+  "काबुली वाला"
+ ],
+ "Hindi Literature|3|1": [
+  "2027-06-19",
+  "2027-06-25",
+  "लाख की चूड़ियाँ"
+ ],
+ "Hindi Literature|5|1": [
+  "2027-07-21",
+  "2027-07-27",
+  "परीक्षा"
+ ],
+ "Hindi Literature|5|2": [
+  "2027-07-21",
+  "2027-08-03",
+  "परीक्षा"
+ ],
+ "Hindi Literature|6|1": [
+  "2027-08-03",
+  "2027-08-09",
+  "कामचोर"
+ ],
+ "Hindi Literature|6|2": [
+  "2027-08-03",
+  "2027-08-16",
+  "कामचोर"
+ ],
+ "Hindi Literature|7|1": [
+  "2027-08-11",
+  "2027-08-17",
+  "मेघ आए"
+ ],
+ "Hindi Literature|7|2": [
+  "2027-08-11",
+  "2027-08-24",
+  "मेघ आए"
+ ],
+ "Hindi Literature|8|1": [
+  "2027-08-26",
+  "2027-09-01",
+  "दो बैलों की कथा"
+ ],
+ "Hindi Literature|8|2": [
+  "2027-08-26",
+  "2027-09-08",
+  "दो बैलों की कथा"
+ ],
+ "Hindi Literature|9|1": [
+  "2027-09-08",
+  "2027-09-14",
+  "राखी का मूल्य"
+ ],
+ "Hindi Literature|9|2": [
+  "2027-09-08",
+  "2027-09-21",
+  "राखी का मूल्य"
+ ],
+ "Hindi Literature|10|1": [
+  "2027-09-16",
+  "2027-09-22",
+  "सूरदास के पद"
+ ],
+ "Hindi Literature|10|2": [
+  "2027-09-16",
+  "2027-09-29",
+  "सूरदास के पद"
+ ],
+ "Hindi Literature|11|1": [
+  "2027-10-27",
+  "2027-11-02",
+  "टोपी"
+ ],
+ "Hindi Literature|11|2": [
+  "2027-10-27",
+  "2027-11-09",
+  "टोपी"
+ ],
+ "Hindi Literature|12|1": [
+  "2027-11-17",
+  "2027-11-23",
+  "एक कुत्ता और एक मैना"
+ ],
+ "Hindi Literature|12|2": [
+  "2027-11-17",
+  "2027-11-30",
+  "एक कुत्ता और एक मैना"
+ ],
+ "Hindi Literature|13|1": [
+  "2027-11-30",
+  "2027-12-06",
+  "दो गौरैया"
+ ],
+ "Hindi Literature|13|2": [
+  "2027-11-30",
+  "2027-12-13",
+  "दो गौरैया"
+ ],
+ "Hindi Literature|14|1": [
+  "2027-12-13",
+  "2027-12-19",
+  "बाज और साँप"
+ ],
+ "Hindi Literature|14|2": [
+  "2027-12-13",
+  "2027-12-26",
+  "बाज और साँप"
+ ],
+ "Hindi Literature|15|1": [
+  "2028-01-06",
+  "2028-01-12",
+  "उठ किसान ओ"
+ ],
+ "Hindi Literature|15|2": [
+  "2028-01-06",
+  "2028-01-19",
+  "उठ किसान ओ"
+ ],
+ "Hindi Literature|16|1": [
+  "2028-01-17",
+  "2028-01-23",
+  "पारसमणि"
+ ],
+ "Hindi Literature|16|2": [
+  "2028-01-17",
+  "2028-01-30",
+  "पारसमणि"
+ ],
+ "History|0|1": [
+  "2027-04-02",
+  "2027-04-08",
+  "A Period of Transition"
+ ],
+ "History|0|2": [
+  "2027-04-02",
+  "2027-04-15",
+  "A Period of Transition"
+ ],
+ "History|1|1": [
+  "2027-04-17",
+  "2027-04-23",
+  "The Age of Revolutions"
+ ],
+ "History|1|2": [
+  "2027-04-17",
+  "2027-04-30",
+  "The Age of Revolutions"
+ ],
+ "History|2|1": [
+  "2027-04-28",
+  "2027-05-04",
+  "The American Civil War"
+ ],
+ "History|2|2": [
+  "2027-04-28",
+  "2027-05-11",
+  "The American Civil War"
+ ],
+ "History|3|1": [
+  "2027-05-13",
+  "2027-05-19",
+  "Decline of the Mughal Empire"
+ ],
+ "History|3|2": [
+  "2027-05-13",
+  "2027-05-26",
+  "Decline of the Mughal Empire"
+ ],
+ "History|4|1": [
+  "2027-06-24",
+  "2027-06-30",
+  "Advent of the English East India Company"
+ ],
+ "History|5|1": [
+  "2027-07-16",
+  "2027-07-22",
+  "The British Conquest of Bengal"
+ ],
+ "History|5|2": [
+  "2027-07-16",
+  "2027-07-29",
+  "The British Conquest of Bengal"
+ ],
+ "History|6|1": [
+  "2027-08-02",
+  "2027-08-08",
+  "Expansion of British Power in India"
+ ],
+ "History|6|2": [
+  "2027-08-02",
+  "2027-08-15",
+  "Expansion of British Power in India"
+ ],
+ "History|7|1": [
+  "2027-08-13",
+  "2027-08-19",
+  "Impact of the British Rule on India"
+ ],
+ "History|7|2": [
+  "2027-08-13",
+  "2027-08-26",
+  "Impact of the British Rule on India"
+ ],
+ "History|8|1": [
+  "2027-08-27",
+  "2027-09-02",
+  "The Great Uprising of 1857"
+ ],
+ "History|8|2": [
+  "2027-08-27",
+  "2027-09-09",
+  "The Great Uprising of 1857"
+ ],
+ "History|13|1": [
+  "2027-09-09",
+  "2027-09-15",
+  "Organs of the Indian Government"
+ ],
+ "History|13|2": [
+  "2027-09-09",
+  "2027-09-22",
+  "Organs of the Indian Government"
+ ],
+ "History|9|1": [
+  "2027-09-23",
+  "2027-09-29",
+  "Reform Movements in India under the British Rule"
+ ],
+ "History|9|2": [
+  "2027-09-23",
+  "2027-10-06",
+  "Reform Movements in India under the British Rule"
+ ],
+ "History|10|1": [
+  "2027-11-09",
+  "2027-11-15",
+  "The Rise of Indian Nationalism"
+ ],
+ "History|10|2": [
+  "2027-11-09",
+  "2027-11-22",
+  "The Rise of Indian Nationalism"
+ ],
+ "History|14|1": [
+  "2027-11-23",
+  "2027-11-29",
+  "The United Nations"
+ ],
+ "History|14|2": [
+  "2027-11-23",
+  "2027-12-06",
+  "The United Nations"
+ ],
+ "History|11|1": [
+  "2027-12-06",
+  "2027-12-12",
+  "The Indian National Movement: 1885–1916"
+ ],
+ "History|11|2": [
+  "2027-12-06",
+  "2027-12-19",
+  "The Indian National Movement: 1885–1916"
+ ],
+ "History|12|1": [
+  "2027-12-20",
+  "2027-12-26",
+  "Mahatma Gandhi and the Indian National Movement: 1917–1947"
+ ],
+ "History|12|2": [
+  "2027-12-20",
+  "2028-01-02",
+  "Mahatma Gandhi and the Indian National Movement: 1917–1947"
+ ],
+ "Mathematics|0|1": [
+  "2027-04-07",
+  "2027-04-13",
+  "Rational Numbers"
+ ],
+ "Mathematics|0|2": [
+  "2027-04-07",
+  "2027-04-20",
+  "Rational Numbers"
+ ],
+ "Mathematics|1|1": [
+  "2027-04-14",
+  "2027-04-20",
+  "Exponents (Powers)"
+ ],
+ "Mathematics|1|2": [
+  "2027-04-14",
+  "2027-04-27",
+  "Exponents (Powers)"
+ ],
+ "Mathematics|2|1": [
+  "2027-04-24",
+  "2027-04-30",
+  "Squares and Square Roots"
+ ],
+ "Mathematics|2|2": [
+  "2027-04-24",
+  "2027-05-07",
+  "Squares and Square Roots"
+ ],
+ "Mathematics|3|1": [
+  "2027-04-30",
+  "2027-05-06",
+  "Cubes and Cube Roots"
+ ],
+ "Mathematics|3|2": [
+  "2027-04-30",
+  "2027-05-13",
+  "Cubes and Cube Roots"
+ ],
+ "Mathematics|4|1": [
+  "2027-05-10",
+  "2027-05-16",
+  "Playing with Numbers"
+ ],
+ "Mathematics|4|2": [
+  "2027-05-10",
+  "2027-05-23",
+  "Playing with Numbers"
+ ],
+ "Mathematics|5|1": [
+  "2027-06-21",
+  "2027-06-27",
+  "Sets"
+ ],
+ "Mathematics|7|1": [
+  "2027-07-26",
+  "2027-08-01",
+  "Profit, Loss and Discount (Including Overhead Expenses and Tax)"
+ ],
+ "Mathematics|7|2": [
+  "2027-07-26",
+  "2027-08-08",
+  "Profit, Loss and Discount (Including Overhead Expenses and Tax)"
+ ],
+ "Mathematics|8|1": [
+  "2027-08-04",
+  "2027-08-10",
+  "Interest (Simple and Compound)"
+ ],
+ "Mathematics|8|2": [
+  "2027-08-04",
+  "2027-08-17",
+  "Interest (Simple and Compound)"
+ ],
+ "Mathematics|9|1": [
+  "2027-08-16",
+  "2027-08-22",
+  "Direct and Inverse Variations (Including Time and Work)"
+ ],
+ "Mathematics|9|2": [
+  "2027-08-16",
+  "2027-08-29",
+  "Direct and Inverse Variations (Including Time and Work)"
+ ],
+ "Mathematics|10|1": [
+  "2027-08-27",
+  "2027-09-02",
+  "Algebraic Expressions (Including Operations on Algebraic Expressions)"
+ ],
+ "Mathematics|10|2": [
+  "2027-08-27",
+  "2027-09-09",
+  "Algebraic Expressions (Including Operations on Algebraic Expressions)"
+ ],
+ "Mathematics|11|1": [
+  "2027-09-04",
+  "2027-09-10",
+  "Identities"
+ ],
+ "Mathematics|11|2": [
+  "2027-09-04",
+  "2027-09-17",
+  "Identities"
+ ],
+ "Mathematics|12|1": [
+  "2027-09-11",
+  "2027-09-17",
+  "Factorisation"
+ ],
+ "Mathematics|12|2": [
+  "2027-09-11",
+  "2027-09-24",
+  "Factorisation"
+ ],
+ "Mathematics|13|1": [
+  "2027-09-17",
+  "2027-09-23",
+  "Linear Equations in One Variable (With Problems Based on Linear Equations)"
+ ],
+ "Mathematics|13|2": [
+  "2027-09-17",
+  "2027-09-30",
+  "Linear Equations in One Variable (With Problems Based on Linear Equations)"
+ ],
+ "Mathematics|14|1": [
+  "2027-09-22",
+  "2027-09-28",
+  "Linear Inequations (Including Number Lines)"
+ ],
+ "Mathematics|14|2": [
+  "2027-09-22",
+  "2027-10-05",
+  "Linear Inequations (Including Number Lines)"
+ ],
+ "Mathematics|15|1": [
+  "2027-09-30",
+  "2027-10-06",
+  "Understanding Shapes (Including Polygons)"
+ ],
+ "Mathematics|16|1": [
+  "2027-11-11",
+  "2027-11-17",
+  "Special Types of Quadrilaterals"
+ ],
+ "Mathematics|16|2": [
+  "2027-11-11",
+  "2027-11-24",
+  "Special Types of Quadrilaterals"
+ ],
+ "Mathematics|17|1": [
+  "2027-11-20",
+  "2027-11-26",
+  "Constructions (Using Ruler and Compasses Only)"
+ ],
+ "Mathematics|17|2": [
+  "2027-11-20",
+  "2027-12-03",
+  "Constructions (Using Ruler and Compasses Only)"
+ ],
+ "Mathematics|18|1": [
+  "2027-11-29",
+  "2027-12-05",
+  "Representing 3-D in 2-D"
+ ],
+ "Mathematics|18|2": [
+  "2027-11-29",
+  "2027-12-12",
+  "Representing 3-D in 2-D"
+ ],
+ "Mathematics|19|1": [
+  "2027-12-04",
+  "2027-12-10",
+  "Symmetry (Including Reflection and Rotation)"
+ ],
+ "Mathematics|19|2": [
+  "2027-12-04",
+  "2027-12-17",
+  "Symmetry (Including Reflection and Rotation)"
+ ],
+ "Mathematics|20|1": [
+  "2027-12-11",
+  "2027-12-17",
+  "Circles"
+ ],
+ "Mathematics|20|2": [
+  "2027-12-11",
+  "2027-12-24",
+  "Circles"
+ ],
+ "Mathematics|21|1": [
+  "2028-01-10",
+  "2028-01-16",
+  "Area of a Trapezium and a Polygon"
+ ],
+ "Mathematics|21|2": [
+  "2028-01-10",
+  "2028-01-23",
+  "Area of a Trapezium and a Polygon"
+ ],
+ "Mathematics|22|1": [
+  "2028-01-17",
+  "2028-01-23",
+  "Surface Area, Volume and Capacity (Cuboid, Cube and Cylinder)"
+ ],
+ "Mathematics|22|2": [
+  "2028-01-17",
+  "2028-01-30",
+  "Surface Area, Volume and Capacity (Cuboid, Cube and Cylinder)"
+ ],
+ "Physics|0|1": [
+  "2027-04-08",
+  "2027-04-14",
+  "Matter"
+ ],
+ "Physics|0|2": [
+  "2027-04-08",
+  "2027-04-21",
+  "Matter"
+ ],
+ "Physics|1|1": [
+  "2027-05-04",
+  "2027-05-10",
+  "Physical Quantities and Measurement"
+ ],
+ "Physics|1|2": [
+  "2027-05-04",
+  "2027-05-17",
+  "Physical Quantities and Measurement"
+ ],
+ "Physics|2|1": [
+  "2027-07-15",
+  "2027-07-21",
+  "Force and Pressure"
+ ],
+ "Physics|2|2": [
+  "2027-07-15",
+  "2027-07-28",
+  "Force and Pressure"
+ ],
+ "Physics|3|1": [
+  "2027-08-13",
+  "2027-08-19",
+  "Energy"
+ ],
+ "Physics|3|2": [
+  "2027-08-13",
+  "2027-08-26",
+  "Energy"
+ ],
+ "Physics|4|1": [
+  "2027-09-14",
+  "2027-09-20",
+  "Light Energy"
+ ],
+ "Physics|4|2": [
+  "2027-09-14",
+  "2027-09-27",
+  "Light Energy"
+ ],
+ "Physics|5|1": [
+  "2027-11-13",
+  "2027-11-19",
+  "Heat Transfer"
+ ],
+ "Physics|5|2": [
+  "2027-11-13",
+  "2027-11-26",
+  "Heat Transfer"
+ ],
+ "Physics|6|1": [
+  "2027-12-03",
+  "2027-12-09",
+  "Sound"
+ ],
+ "Physics|6|2": [
+  "2027-12-03",
+  "2027-12-16",
+  "Sound"
+ ],
+ "Value Education|0|1": [
+  "2027-04-03",
+  "2027-04-09",
+  "Wrong is Wrong"
+ ],
+ "Value Education|0|2": [
+  "2027-04-03",
+  "2027-04-16",
+  "Wrong is Wrong"
+ ],
+ "Value Education|1|1": [
+  "2027-04-27",
+  "2027-05-03",
+  "Control Your Anger"
+ ],
+ "Value Education|1|2": [
+  "2027-04-27",
+  "2027-05-10",
+  "Control Your Anger"
+ ],
+ "Value Education|2|1": [
+  "2027-06-21",
+  "2027-06-27",
+  "Get Going"
+ ],
+ "Value Education|3|1": [
+  "2027-07-27",
+  "2027-08-02",
+  "Set Goals"
+ ],
+ "Value Education|3|2": [
+  "2027-07-27",
+  "2027-08-09",
+  "Set Goals"
+ ],
+ "Value Education|4|1": [
+  "2027-08-21",
+  "2027-08-27",
+  "Avoid Distractions"
+ ],
+ "Value Education|4|2": [
+  "2027-08-21",
+  "2027-09-03",
+  "Avoid Distractions"
+ ],
+ "Value Education|5|1": [
+  "2027-09-13",
+  "2027-09-19",
+  "Be Open to Change"
+ ],
+ "Value Education|5|2": [
+  "2027-09-13",
+  "2027-09-26",
+  "Be Open to Change"
+ ],
+ "Value Education|6|1": [
+  "2027-11-10",
+  "2027-11-16",
+  "Dare to Think Different"
+ ],
+ "Value Education|6|2": [
+  "2027-11-10",
+  "2027-11-23",
+  "Dare to Think Different"
+ ],
+ "Value Education|7|1": [
+  "2027-12-01",
+  "2027-12-07",
+  "Attitude is Everything"
+ ],
+ "Value Education|7|2": [
+  "2027-12-01",
+  "2027-12-14",
+  "Attitude is Everything"
+ ],
+ "Value Education|8|1": [
+  "2028-01-08",
+  "2028-01-14",
+  "Use Money Wisely"
+ ],
+ "Value Education|8|2": [
+  "2028-01-08",
+  "2028-01-21",
+  "Use Money Wisely"
+ ]
+}
