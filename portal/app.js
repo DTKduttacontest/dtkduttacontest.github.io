@@ -459,7 +459,7 @@ function loadStudioStyles() {
     studioStyles = new Promise((resolve, reject) => {
       const sheet = document.createElement("link");
       sheet.rel = "stylesheet";
-      sheet.href = new URL("./workbook-studio.css?v=studio-20261225", import.meta.url).href;
+      sheet.href = new URL("./workbook-studio.css?v=studio-reviews-1", import.meta.url).href;
       sheet.onload = resolve;
       sheet.onerror = () => {
         sheet.remove();
@@ -500,8 +500,8 @@ async function openWorkbookStudio() {
   document.querySelector("#sign-out").addEventListener("click", signOut);
   try {
     const [{ mountStudio }, { studioClient }] = await Promise.all([
-      import("./workbook-studio.js?v=studio-20261225"),
-      import("./workbook-client.js?v=studio-20261225"),
+      import("./workbook-studio.js?v=studio-reviews-1"),
+      import("./workbook-client.js?v=studio-reviews-1"),
       loadStudioStyles(),
     ]);
     if (!root.isConnected || state.profile !== profile) return;

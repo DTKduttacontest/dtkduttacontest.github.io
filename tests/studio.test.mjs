@@ -39,7 +39,7 @@ class Query {
     assert.ok(table,'Unexpected query '+name);
     let rows=table.filter(r=>this.filters.every(f=>f(r)));
     if(op==='delete')t[name]=table.filter(r=>!rows.includes(r));
-    if(op==='update')rows.forEach(r=>Object.assign(r,row));
+    if(op==='update')rows.forEach(r=>Object.assign(r,row,name==='studio_reviewers'?{changed_at:now+'-'+uuid()}:{}));
     if(op==='upsert'){
       const keys={studio_hidden:['project','key'],studio_cleanup:['path'],studio_health:['singleton']}[name];
       const existing=table.find(r=>keys.every(k=>r[k]===row[k]));
@@ -48,6 +48,8 @@ class Query {
     }
     if(op==='insert'){
       const item={...row,created_at:now};
+      if(name==='studio_reviewers')Object.assign(item,{changed_at:now});
+      if(name==='studio_feedback')Object.assign(item,{id:uuid()});
       if(name==='studio_projects'){
         if(table.some(p=>p.starts<=row.ends&&p.ends>=row.starts))return fail('23P01');
         Object.assign(item,{id:uuid(),changed_at:now,turn:0,done:false});
@@ -76,7 +78,7 @@ function setup(){
     approved_at:key==='pending'?null:now
   }]));
   const tables={profiles:Object.values(users),studio_projects:[],studio_documents:[],studio_mail:[],studio_hidden:[],
-    studio_tickets:[],studio_cleanup:[],studio_health:[],studio_relay:[]};
+    studio_reviewers:[],studio_feedback:[],studio_tickets:[],studio_cleanup:[],studio_health:[],studio_relay:[]};
   const blobs=new Map(),signatures=[],account={email:'mentor@example.invalid',email_confirmed_at:now};
   const db={tables,from:name=>new Query(db,name),auth:{
     getUser:async key=>users[key]?ok({user:{id:users[key].id}}):fail('invalid'),
@@ -156,7 +158,7 @@ test('server selects the authenticated owner and curriculum dates, and rejects o
   assert.equal(tables.studio_projects.length,1);
 });
 
-test('peer sees only occupied dates, no proposal, document or message access',async()=>{
+test('a peer can discover the chapter without private proposal, document or message access',async()=>{
   const {request,start,users,signatures,tables}=setup(),id=await start();
   await request('admin','submit',{id,n:0,text:'Secret questionnaire'});
   await request('admin','message',{id,n:1,body:'Private information'});
@@ -257,12 +259,29 @@ test('only a valid message or prompt can be hidden, without deleting the reserva
   await request('admin','delete',{id});assert.equal(tables.studio_projects.length,0);
 });
 
+test('review deadlines start at each delivery and only the questionnaire depends on the chosen weeks',()=>{
+  for(const target of [1,2,3,4]){
+    const p={...proposal,target,chapter:'Transport in Plants'};
+    for(const [turn,days] of [[1,target*7],[3,7],[5,4],[7,2],[9,2],[11,2]]){
+      const sent=new Date(Date.UTC(2027,0,turn*3,19,15));
+      const due=new Date(sent.getTime()+days*86400000);
+      const stamp=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(due);
+      for(const kind of ['Ready','Reminder']){
+        const msg=letter(p,{turn,kind},sent.toISOString(),'Mentor Account');
+        assert.ok(msg.body.includes(stamp+' IST'),msg.body);
+      }
+    }
+  }
+});
+
 test('email text distinguishes each current document and ties the target to the questionnaire handoff',()=>{
   const p={...proposal,chapter:'Transport in Plants'};
   for(const [turn,task] of [[1,'completed questionnaire'],[3,'first review'],[5,'second review'],[7,'final review'],[9,'final review']]){
     const msg=letter(p,{turn,kind:'Reminder'},now,'Mentor Account');
     for(const word of [task,'Friday at 5 pm EST',proposal.topic,p.chapter,'?workbook=studio'])assert.ok(msg.body.includes(word),word);
-    if(turn===1)assert.match(msg.body,/15 Jan 2027/);else assert.doesNotMatch(msg.body,/return target/);
+    const deadline=({1:'15 Jan 2027',3:'1 Jan 2027',5:'29 Dec 2026',7:'27 Dec 2026',9:'27 Dec 2026'})[turn];
+    assert.ok(msg.body.includes(deadline),msg.body);
+    assert.match(msg.body,/due by .* IST/);
   }
 });
 
@@ -424,4 +443,94 @@ test('HTTP 200 with a negative delivery acknowledgement is not a successful send
   assert.equal(calls[0].status,200);
   assert.notEqual(tables.studio_mail[0].status,'sent');
   assert.ok(!tables.studio_mail[0].sent_at);
+});
+
+test('peer requests, membership and feedback are independent of the official review',async()=>{
+  const {users,request,start,signatures,tables,client}=setup(),id=await start();
+  const view=async key=>(await request(key,'list')).reviews.find(r=>r.id===id);
+  const inbox=async key=>(await request(key,'list')).items.find(r=>r.id===id);
+  const decision=async(status,key='mentor',expected=200,revision)=>request(key,'reviewDecision',{
+    id,reviewer:users.peer.id,status,revision:revision??(await view('peer')).revision
+  },expected);
+  const free=await view('peer');
+  assert.equal(free.status,'none');assert.equal(free.chapter,slots['Biology|0|2'][2]);
+  for(const k of ['topic','idea','mentor','owner','files','reviewers','feedback','sent'])assert.ok(!(k in free));
+  for(const who of ['pending','student','mentor'])await request(who,'joinReview',{id},403);
+  await request('peer','joinReview',{id,status:'approved',reviewer:users.student.id});
+  const first=await view('peer');assert.equal(first.status,'pending');
+  assert.equal((await inbox('mentor')).reviewers[0].name,users.peer.display_name);
+  await request('peer','joinReview',{id},409);
+  await decision('approved','admin',403);
+  await decision('approved','peer',403);
+  await decision('declined');
+  await decision('approved','mentor',409,first.revision);
+  await request('peer','joinReview',{id},409);
+  await decision('approved');
+  assert.equal((await view('peer')).draft,null);
+  await request('admin','submit',{id,n:0,text:'private questions'});
+  await request('mentor','submit',{id,n:1,text:'private answers'});
+  await request('peer','peerFeedback',{id,draft:0,text:'wrong draft'},409);
+  await request('admin','submit',{id,n:2,text:'First draft'});
+  const active=await view('peer');assert.equal(active.draft,2);
+  assert.equal(active.due,Date.parse(now)+7*86400000);assert.equal(active.topic,proposal.topic);assert.ok(!JSON.stringify(active).includes('private'));
+  for(const index of [0,1,3])await request('peer','download',{id,index},404);
+  await request('peer','download',{id,index:2});
+  assert.equal(signatures.length,1);
+  const progress=JSON.stringify([tables.studio_projects,tables.studio_documents,tables.studio_mail]);
+  await request('peer','submit',{id,n:3,text:'spoof'},404);
+  await request('peer','peerFeedback',{id,draft:2,text:'  '},400);
+  await request('peer','peerFeedback',{id,draft:2,file:new File(['x'],'x.html')},400);
+  await client('peer').request('peerFeedback',{id,draft:2,text:'p. 4',file:new File(['pdf'],'notes.pdf'),author:users.mentor.id});
+  assert.equal(JSON.stringify([tables.studio_projects,tables.studio_documents,tables.studio_mail]),progress);
+  const notes=(await inbox('mentor')).feedback;
+  assert.deepEqual([notes[0].by,notes[0].body,notes[0].name],[users.peer.display_name,'p. 4','notes.pdf']);
+  assert.ok(!('path' in notes[0]));assert.deepEqual((await inbox('admin')).feedback,notes);
+  for(const who of ['peer','admin','mentor'])await request(who,'feedbackDownload',{id,note:notes[0].id});
+  await decision('removed');
+  await request('peer','download',{id,index:2},403);
+  await request('peer','feedbackDownload',{id,note:notes[0].id},403);
+  await request('peer','peerFeedback',{id,draft:2,text:'no longer permitted'},403);
+  await decision('approved');
+  await request('mentor','submit',{id,n:3,text:'Owner review'});
+  await request('peer','download',{id,index:3},404);
+  await request('admin','submit',{id,n:4,text:'Second draft'});
+  await request('peer','download',{id,index:2},404);
+  await request('peer','peerFeedback',{id,draft:2,text:'stale'},409);
+  await request('peer','peerFeedback',{id,draft:4,text:'different draft'});
+  await request('mentor','submit',{id,n:5,text:'Review 2'});
+  await request('admin','submit',{id,n:6,text:'Final'});
+  await request('peer','submit',{id,n:7,text:'Approved',changes:false},404);
+  await request('mentor','submit',{id,n:7,text:'Approved',changes:false});
+  assert.equal(await view('peer'),undefined);
+  await request('peer','download',{id,index:6},404);
+  await request('peer','peerFeedback',{id,draft:6,text:'closed'},403);
+  await request('peer','joinReview',{id},409);
+  assert.equal((await inbox('mentor')).feedback.length,2);
+});
+
+test('separate reviewers cannot read one another’s feedback or carry access to another workbook',async()=>{
+  const {users,request,start,tables}=setup(),id=await start();
+  users.second={...users.peer,id:uuid(),display_name:'Second reviewer'};
+  tables.profiles.push(users.second);
+  const other=(await request('admin','propose',{...proposal,i:3})).id;
+  for(const project of [id,other]){
+    for(let n=0;n<3;n++)await request(project===other||n!==1?'admin':'mentor','submit',{id:project,n,text:'File '+n});
+  }
+  for(const key of ['peer','second']){
+    await request(key,'joinReview',{id});
+    const revision=(await request(key,'list')).reviews.find(r=>r.id===id).revision;
+    await request('mentor','reviewDecision',{id,reviewer:users[key].id,revision,status:'approved'});
+    await request(key,'peerFeedback',{id,draft:2,file:new File([key],key+'.pdf')});
+  }
+  const mine=(await request('peer','list')).reviews.find(r=>r.id===id);
+  assert.deepEqual(mine.sent.map(f=>f.name),['peer.pdf']);
+  await request('second','feedbackDownload',{id,note:mine.sent[0].id},404);
+  await request('peer','download',{id:other,index:2},403);
+  await request('peer','peerFeedback',{id:other,draft:2,text:'different project'},403);
+  await request('peer','leaveReview',{id,revision:mine.revision});
+  await request('peer','download',{id,index:2},403);
+  await request('peer','joinReview',{id,revision:mine.revision},409);
+  const again=(await request('peer','list')).reviews.find(r=>r.id===id);
+  await request('peer','joinReview',{id,revision:again.revision});
+  await request('peer','download',{id,index:2},403);
 });

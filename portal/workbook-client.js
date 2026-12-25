@@ -17,7 +17,7 @@ export function studioClient(supabase, profileId, supabaseUrl) {
     const { file, ...fields } = payload;
     let body = { ...fields, action };
     if (file != null) {
-      if (action !== "submit" || !(file instanceof File) || !file.size || file.size > MAX_DOCUMENT_BYTES) {
+      if (!["submit", "peerFeedback"].includes(action) || !(file instanceof File) || !file.size || file.size > MAX_DOCUMENT_BYTES) {
         throw new Error("Choose a non-empty document up to 15 MB.");
       }
       const form = new FormData();
@@ -45,8 +45,9 @@ export function studioClient(supabase, profileId, supabaseUrl) {
     return data;
   }
 
-  async function download(workbookId, index) {
-    const info = await request("download", { id: workbookId, index });
+  async function download(workbookId, index, note) {
+    const info = note ? await request("feedbackDownload", { id: workbookId, note })
+      : await request("download", { id: workbookId, index });
     const url = new URL(info.url);
     if (url.origin !== storageOrigin || url.protocol !== "https:" ||
         !url.pathname.startsWith("/storage/v1/object/sign/") || url.username || url.password) {

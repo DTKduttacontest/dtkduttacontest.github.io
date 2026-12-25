@@ -6,18 +6,23 @@ const date = new Intl.DateTimeFormat("en-IN", {dateStyle:"medium", timeStyle:"sh
 const line = String.fromCharCode(10);
 const crlf = String.fromCharCode(13,10);
 
-export function letter(p, row, firstSent, name) {
+export function reviewDue(turn,sentAt,weeks) {
+  const days=turn===1 ? weeks*7 : turn===3 ? 7 : turn===5 ? 4 : 2;
+  return Date.parse(sentAt)+days*86400000;
+}
+
+export function letter(p, row, sentAt, name) {
   const n = row.turn;
   const task = n===1 ? "completed questionnaire" : n===3 ? "first review" : n===5 ? "second review" : "final review";
   const doc = n===1 ? "questionnaire" : n===3 ? "first draft" : n===5 ? "second draft" : "final draft";
-  const due = n===1 ? date.format(new Date(Date.parse(firstSent)+p.target*604800000))+" IST" : "";
-  const brief = n===1 ? "Download the questionnaire, fill it in and submit your completed copy. Your return target is "+due+"."
+  const due = date.format(new Date(reviewDue(n,sentAt,p.target)))+" IST";
+  const brief = n===1 ? "Download the questionnaire, fill it in and submit your completed copy. Your completed questionnaire is due by "+due+"."
     : n>=7 ? "Check the final draft. Approve the workbook or send any corrections you still need."
     : "Download the "+doc+" and submit your review. Tell us what works, where students may get stuck and what needs changing.";
   const subject = "Class 8 "+p.title+" • "+(row.kind==="Ready" ? doc+" ready" : "reminder for your "+task);
   const start = row.kind==="Ready" ? "Your "+doc+" is ready." : "We’re waiting for your "+task+".";
   const body = ["Hi "+name.trim().split(/\s+/)[0]+",","",row.body||start,
-    p.chapter+" · “"+p.topic+"”","",brief,portal,"",
+    p.chapter+" · “"+p.topic+"”","",brief+(n===1?"":" Your "+task+" is due by "+due+"."),portal,"",
     "You’ll keep receiving reminders every Friday at 5 pm EST until you submit your "+task+".",
     "","Thank you,","D.T.K. Dutta Contest"].join(line);
   return {subject,body};

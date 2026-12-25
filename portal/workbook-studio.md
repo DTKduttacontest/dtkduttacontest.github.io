@@ -8,11 +8,19 @@ A proposal reserves a student date range across subjects. The server accepts onl
 
 The super mentor copies the questionnaire prompt into ChatGPT and returns the questionnaire to the portal. The mentor's one to four week return target starts when the questionnaire arrives. The super mentor uses the completed answers with Claude outside the portal, then uploads the first draft. Two rounds of mentor feedback lead to a final draft. The mentor can approve or request further changes. Only explicit approval finishes the workflow. Student publication is a separate action.
 
+Mentor schedule shows the dates in Indian Standard Time. Allow the chosen 1–4 weeks for the questionnaire, 7 days for Draft 1, 4 days for Draft 2, and 2 days for the final review or each corrected final draft. Count calendar days from the actual delivery of each document. A missed date does not close a task. Student dates are independent of these deadlines.
+
+## Peer reviews
+
+Approved mentors can open Peer reviews and select Join review for another active workbook. The directory shows the subject, chapter and student dates. The owner handles requests under My workbooks → Peer reviews. Approval lets the reviewer see the topic and download the latest draft, including later revisions until they leave, lose access or the workbook is approved.
+
+Reviewers share the owner’s deadline. They can send written feedback or attach a marked-up document while that draft is current. Feedback is visible to its author, the workbook owner and the super mentor. A peer cannot advance the workflow or give final approval. Peer requests and decisions appear in the portal. Only the owner's official tasks trigger email.
+
 Deleting a prompt or message hides its portal copy. Deleting the entire project also releases dates, cancels pending mail and queues the private documents for removal. It cannot recall email already sent.
 
 ## Backend
 
-Apply the studio migration once. The production project already has it. Deploy supabase/functions/workbook-studio with gateway JWT verification disabled for this function only. It validates portal JWTs using Auth and checks roles and ownership against profiles. The internal worker uses one-time database tickets. Direct browser access to tables and files is disabled.
+Apply the studio migrations in order, including studio_peer_reviews. Deploy supabase/functions/workbook-studio with gateway JWT verification disabled for this function only. It validates portal JWTs using Auth and checks roles and ownership against profiles. The internal worker uses one-time database tickets. Direct browser access to tables and files is disabled.
 
 Ready messages are queued on handoff. The reminder job runs at 22:00 UTC on Fridays, fixed 5 pm EST throughout the year. It checks for an open mentor task. A five-minute worker retries outstanding deliveries. Responses cancel pending mail for that task. The destination always comes from the approved owner's verified account.
 

@@ -1,4 +1,4 @@
-import {letter,worker,delivery} from "./mail.js";
+import {letter,worker,delivery,reviewDue} from "./mail.js";
 
 const cors={
   "Access-Control-Allow-Origin":"https://dtkduttacontest.github.io",
@@ -19,7 +19,7 @@ async function result(q){
   const {data,error}=await q;
   if(error){
     if(error.code==="23P01")throw new Failure("Those dates were just reserved. Refresh to see the remaining dates.",409);
-    if(["40001","23505","P0002","23503"].includes(error.code))throw new Failure("The workbook has changed. Refresh before continuing.",409);
+    if(["40001","23505","P0002","23503","PGRST116"].includes(error.code))throw new Failure("The workbook has changed. Refresh before continuing.",409);
     if(error.code==="42501")throw new Failure("This action is not available to your account.",403);
     throw new Failure("The portal could not complete the request. Refresh and try again.",503);
   }
@@ -32,16 +32,111 @@ function stageLabel(n,changes){
 function profileOK(p){
   return p?.role==="admin"||(p?.role==="mentor"&&!!p.approved_at);
 }
+// A peer never receives the owner's project object. Membership is per project,
+// and even an approved reviewer can download only its latest workbook draft.
+const latest=p=>p.turn>=3?Math.floor((p.turn-1)/2)*2:null;
+async function reviewData(db,me,projects){
+  const admin=me.role==="admin";
+  const own=projects.filter(p=>admin||p.owner===me.id).map(p=>p.id);
+  const readMembers=()=>db.from("studio_reviewers").select("project,reviewer,status,changed_at");
+  const readNotes=()=>db.from("studio_feedback").select("id,project,draft,author,body,name,created_at").order("created_at",{ascending:false});
+  const [mine,team,notes,sent]=await Promise.all([
+    result(readMembers().eq("reviewer",me.id)),
+    own.length?result(readMembers().in("project",own)):[],
+    own.length?result(readNotes().in("project",own)):[],
+    result(readNotes().eq("author",me.id))
+  ]);
+  const ids=[...new Set([...team.map(t=>t.reviewer),...notes.map(n=>n.author)].filter(Boolean))];
+  const names=ids.length?await result(db.from("profiles").select("id,display_name").in("id",ids)):[];
+  const label=id=>names.find(n=>n.id===id)?.display_name||"Mentor";
+  function inbox(p){
+    return {
+      reviewers:team.filter(m=>m.project===p.id&&m.status!=="withdrawn").map(m=>({
+        id:m.reviewer,name:label(m.reviewer),status:m.status,revision:m.changed_at
+      })),
+      feedback:notes.filter(n=>n.project===p.id).map(n=>({
+        id:n.id,draft:n.draft,by:label(n.author),body:n.body,name:n.name,at:Date.parse(n.created_at)
+      }))
+    };
+  }
+  const reviews=projects.filter(p=>!p.done&&p.owner!==me.id).map(p=>{
+    const m=mine.find(m=>m.project===p.id);
+    const row={id:p.id,title:p.title,chapter:p.chapter,starts:p.starts,ends:p.ends,status:m?.status||"none",revision:m?.changed_at};
+    if(row.status==="approved"){
+      row.topic=p.topic;
+      row.draft=latest(p);
+      row.due=row.draft!==null&&p.turn%2===1?reviewDue(p.turn,p.changed_at,p.target):null;
+      row.sent=sent.filter(n=>n.project===p.id).map(n=>({id:n.id,draft:n.draft,body:n.body,name:n.name,at:Date.parse(n.created_at)}));
+    }
+    return row;
+  });
+  return {inbox,reviews};
+}
+async function membership(db,me,p,q){
+  check(!p.done,"This workbook is already approved.",409);
+  const deciding=q.action==="reviewDecision";
+  const reviewer=deciding?q.reviewer:me.id;
+  check(!deciding||p.owner===me.id,"Only the workbook owner can decide on requests.",403);
+  check(typeof reviewer==="string"&&uuid.test(reviewer)&&reviewer!==p.owner,"You cannot join your own review.",403);
+  const m=await result(db.from("studio_reviewers").select("status,changed_at").eq("project",p.id).eq("reviewer",reviewer).maybeSingle());
+  let status;
+  if(deciding){
+    status=q.status;
+    check((status==="approved"&&["pending","declined","removed"].includes(m?.status))||
+      (status==="declined"&&m?.status==="pending")||(status==="removed"&&m?.status==="approved"),
+      "This request has changed. Refresh before continuing.",409);
+  }else if(q.action==="joinReview"){
+    if(!m){
+      await result(db.from("studio_reviewers").insert({project:p.id,reviewer,status:"pending"}));
+      return {};
+    }
+    check(m.status==="withdrawn","You already have a decision or a request for this workbook.",409);
+    status="pending";
+  }else{
+    check(["pending","approved"].includes(m?.status),"Your request has changed. Refresh to continue.",409);
+    status="withdrawn";
+  }
+  check(q.revision===m.changed_at,"This request has changed. Refresh before continuing.",409);
+  await result(db.from("studio_reviewers").update({status}).eq("project",p.id).eq("reviewer",reviewer)
+    .eq("status",m.status).eq("changed_at",m.changed_at).select("status").single());
+  return {};
+}
+async function checkPeer(db,me,p){
+  const m=await result(db.from("studio_reviewers").select("status").eq("project",p.id).eq("reviewer",me.id).maybeSingle());
+  check(!p.done&&me.id!==p.owner&&m?.status==="approved","This draft is not available to your account.",403);
+}
+function filename(file){
+  check(file.size>0&&file.size<=maxBytes,"Choose a non-empty document of up to 15 MB.");
+  const name=file.name.replace(/[^\p{L}\p{N}._ -]/gu,"_").trim();
+  check(name.length<=200&&/\.(pdf|docx?|odt|rtf|txt|md|pptx)$/i.test(name),"Choose a supported document with a shorter filename.");
+  return name;
+}
+async function feedback(db,me,p,q,file){
+  await checkPeer(db,me,p);
+  check(latest(p)!==null&&q.draft===latest(p),"A newer draft is available. Refresh before sending feedback.",409);
+  const body=file&&!q.text?null:valid(q.text,20000);
+  const name=file?filename(file):null;
+  const path=file?p.id+"/feedback-"+crypto.randomUUID():null;
+  const record={project:p.id,draft:q.draft,author:me.id,name,path,body};
+  if(!file)await result(db.from("studio_feedback").insert(record));
+  else await storeDocument(db,"studio_feedback",record,file);
+  return {};
+}
+async function signedFile(db,f){
+  const signed=await result(db.storage.from(bucket).createSignedUrl(f.path,90,{download:true}));
+  return {url:signed.signedUrl,name:f.name};
+}
 async function list(db,me){
   const admin=me.role==="admin";
   const health=await result(db.from("studio_health").select("provider").maybeSingle());
   const mailReady=["gmail","resend","apps_script"].includes(health?.provider);
-  const projects=await result(db.from("studio_projects").select("id,title,i,weeks,starts,ends"));
-  const busy=projects.map(p=>({...p,a:Date.parse(p.starts)/86400000,b:Date.parse(p.ends)/86400000}));
+  const projects=await result(db.from("studio_projects").select("id,title,i,weeks,starts,ends,owner,turn,done,chapter,topic,changed_at,target").order("starts"));
+  const {reviews,inbox}=await reviewData(db,me,projects);
+  const busy=projects.map(p=>({id:p.id,title:p.title,i:p.i,weeks:p.weeks,starts:p.starts,ends:p.ends,a:Date.parse(p.starts)/86400000,b:Date.parse(p.ends)/86400000}));
   let query=db.from("studio_projects").select("*").order("changed_at",{ascending:false});
   if(!admin)query=query.eq("owner",me.id);
   const rows=await result(query);
-  if(!rows.length)return {items:[],busy,mailReady};
+  if(!rows.length)return {items:[],busy,mailReady,reviews};
   const ids=rows.map(r=>r.id);
   const [docs,owners,removed,messages]=await Promise.all([
     result(db.from("studio_documents").select("project,n,name,label,changes,text_content,created_at").in("project",ids).order("n")),
@@ -56,12 +151,12 @@ async function list(db,me){
     const hidden=removed.filter(r=>r.project===p.id).map(r=>r.key);
     const mail=messages.filter(m=>m.project===p.id&&!hidden.includes(m.id)).map(m=>({
       key:m.id,kind:m.kind,status:m.status,turn:m.turn,at:Date.parse(m.sent_at||m.created_at),
-      ...letter(p,m,files[0]?.at?new Date(files[0].at).toISOString():p.changed_at,mentor)
+      ...letter(p,m,files[m.turn-1]?.at?new Date(files[m.turn-1].at).toISOString():p.changed_at,mentor)
     }));
     const {id,owner,title,i,weeks,topic,idea,target}=p;
-    return {id,owner,mentor,title,i,weeks,topic,idea,target,created:Date.parse(p.created_at),files,removed:hidden,messages:mail};
+    return {id,owner,mentor,title,i,weeks,topic,idea,target,created:Date.parse(p.created_at),files,...inbox(p),removed:hidden,messages:mail};
   });
-  return {items,busy,mailReady};
+  return {items,busy,mailReady,reviews};
 }
 async function submit(db,me,p,q,file){
   const n=q.n;
@@ -76,26 +171,27 @@ async function submit(db,me,p,q,file){
   const label=stageLabel(n,changes);
   let name,bytes,text=null;
   if(file){
-    check(!q.text&&file.size>0&&file.size<=maxBytes,"Choose a non-empty document of up to 15 MB.");
-    name=file.name.replace(/[^\p{L}\p{N}._ -]/gu,"_").trim();
-    check(name.length<=200&&/\.(pdf|docx?|odt|rtf|txt|md|pptx)$/i.test(name),"Choose a supported document with a shorter filename.");
-    bytes=file;
+    check(!q.text);name=filename(file);bytes=file;
   }else{
     text=valid(q.text,200000);
     name="Class-8-"+label.replaceAll(" ","-")+"-"+(n+1)+".txt";
     bytes=new TextEncoder().encode(text);
   }
   const path=p.id+"/"+n+"-"+crypto.randomUUID();
+  return await storeDocument(db,"studio_documents",{project:p.id,n,actor:me.id,name,path,label,changes,text_content:text},bytes);
+}
+async function storeDocument(db,table,record,bytes){
+  const {path}=record;
   const store=db.storage.from(bucket);
   const {error}=await store.upload(path,bytes,{contentType:"application/octet-stream",cacheControl:"0",upsert:false});
   check(!error,"The document could not be uploaded. Please try again.",503);
   let insert;
   try{
-    insert=await db.from("studio_documents").insert({project:p.id,n,actor:me.id,name,path,label,changes,text_content:text});
+    insert=await db.from(table).insert(record);
   }catch{throw new Failure("Connection interrupted. Refresh to check whether your document was received.",503);}
   if(insert.error){
     // Never remove the winning request's file when two browsers submit together.
-    const {data:confirmed,error:uncertain}=await db.from("studio_documents").select("path").eq("path",path).maybeSingle();
+    const {data:confirmed,error:uncertain}=await db.from(table).select("path").eq("path",path).maybeSingle();
     if(!uncertain&&!confirmed){
       const {error:cleanup}=await store.remove([path]);
       if(cleanup)await db.from("studio_cleanup").upsert({path});
@@ -106,7 +202,7 @@ async function submit(db,me,p,q,file){
 }
 async function route(db,slots,me,q,file){
   const admin=me.role==="admin";
-  check(q&&typeof q.action==="string"&&(!file||q.action==="submit"));
+  check(q&&typeof q.action==="string"&&(!file||["submit","peerFeedback"].includes(q.action)));
   if(q.action==="list")return await list(db,me);
   if(q.action==="propose"){
     const {title,i,weeks,target}=q;
@@ -120,12 +216,27 @@ async function route(db,slots,me,q,file){
   const id=q.id;
   check(uuid.test(id));
   const p=await result(db.from("studio_projects").select("*").eq("id",id).maybeSingle());
-  check(p&&(admin||p.owner===me.id),"Workbook not found.",404);
+  check(p,"Workbook not found.",404);
+  if(["joinReview","leaveReview","reviewDecision"].includes(q.action))return await membership(db,me,p,q);
+  if(q.action==="peerFeedback")return await feedback(db,me,p,q,file);
+  if(q.action==="feedbackDownload"){
+    check(uuid.test(q.note));
+    const f=await result(db.from("studio_feedback").select("author,path,name").eq("project",id).eq("id",q.note).maybeSingle());
+    check(f?.path,"Attachment not found.",404);
+    if(!admin&&p.owner!==me.id){
+      await checkPeer(db,me,p);
+      check(f.author===me.id,"Attachment not found.",404);
+    }
+    return await signedFile(db,f);
+  }
+  if(!admin&&p.owner!==me.id){
+    check(!p.done&&q.action==="download"&&latest(p)!==null&&q.index===latest(p),"Workbook not found.",404);
+    await checkPeer(db,me,p);
+  }
   if(q.action==="download"){
     check(Number.isInteger(q.index)&&q.index>=0&&q.index<p.turn);
     const f=await result(db.from("studio_documents").select("path,name").eq("project",id).eq("n",q.index).single());
-    const signed=await result(db.storage.from(bucket).createSignedUrl(f.path,90,{download:true}));
-    return {url:signed.signedUrl,name:f.name};
+    return await signedFile(db,f);
   }
   if(q.action==="submit")return await submit(db,me,p,q,file);
   check(admin,"Super mentor access required.",403);
