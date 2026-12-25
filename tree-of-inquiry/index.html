@@ -638,6 +638,18 @@ body:after{opacity:.36}
 #shut{position:sticky;top:13px;right:auto;float:right;margin-right:13px;margin-top:13px;z-index:3}
 #shut:hover{background:#e7ddc0}
 #inside h2{margin-right:6px}
+.questionHead{display:flex;align-items:flex-start;gap:10px;clear:both}
+#inside .questionHead h2{flex:1;min-width:0;margin-right:0;overflow-wrap:anywhere}
+#savePin{position:relative;flex:none;width:38px;height:38px;margin-top:11px;border:1px solid #a7a78b;border-radius:6px;background:var(--light);color:var(--ink)}
+.mobile #savePin{width:42px;height:42px;margin-top:8px}
+#savePin[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--light)}
+#savePin[aria-pressed=true] svg{fill:currentColor}
+#savePin::after{content:attr(aria-label);display:none;position:absolute;right:30px;bottom:calc(100% + 5px);padding:5px 10px;border-radius:4px;white-space:nowrap;background:var(--ink);color:var(--light);font:500 14px/1.3 var(--sans);pointer-events:none}
+#savePin:focus-visible::after{display:block}
+@media (hover:hover){
+ #savePin:hover{border-color:var(--ink);box-shadow:0 0 0 2px #233f311a}
+ #savePin:hover::after{display:block}
+}
 #guide{max-height:calc(100dvh - 100px);overflow:auto}
 @media(max-height:580px) and (orientation:landscape){#land #guide{max-height:65vh}}
 @media(max-height:770px) and (min-width:1130px){
@@ -2712,27 +2724,24 @@ const outLink=(url,name)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener 
 const matched=works.filter(strong).length;
 function showWork(w,animate=true){
  if(!w||!disclosed(w))return;
- const t=w.t;selected=w;detail=w.parent;
+ selected=w;detail=w.parent;
+ let card='<p>'+esc(w.summary)+'</p>';
  if(w.row){
   const label=w.doi.startsWith('https://doi.org/')?'DOI '+w.doi.slice(16):'Open source record ↗';
-  let card=over(t.discipline+' · '+t.name)+heading(w.q);
-  card+='<p>'+esc(w.summary)+'</p><section class="source"><details><summary>'+esc(w.journal)+' · '+esc(w.year)+'</summary><h3>'+esc(w.title)+'</h3><div class="authors">'+esc(w.author)+'</div><div class="record">'+publicationId(w)+' · '+esc(w.type)+'</div></details>'+outLink(w.doi,label)+'<span>'+esc(w.basis)+'</span></section>';
-  card+='<button class="primary" id="savePin" data-act="p'+w.id+'"></button>';
+  card+='<section class="source"><details><summary>'+esc(w.journal)+' · '+esc(w.year)+'</summary><h3>'+esc(w.title)+'</h3><div class="authors">'+esc(w.author)+'</div><div class="record">'+publicationId(w)+' · '+esc(w.type)+'</div></details>'+outLink(w.doi,label)+'<span>'+esc(w.basis)+'</span></section>';
   card+='<details class="more"><summary>How to investigate</summary><p>'+esc(w.method)+'</p><div class="smalltext">Neighbourhood reading list · Entry '+w.row+'</div></details>';
   if(w.ref!=null)card+='<div class="fieldName">Related student inquiry <button data-act="f'+w.ref+'">'+esc(fruits[w.ref].title)+'</button></div>';
-  card+=crumbs(w)+'<p class="access">Interested but can’t open the paper?'+paperContact(w)+'</p>';
-  if(searchActive)card+='<button class="inlineLink" data-act="resume">Back to results</button>';
-  return applyCard(w,card,animate)
+ }else{
+  card+='<section class="source"><details><summary>'+esc(w.journal)+' · '+w.year+'</summary><h3>'+esc(w.title)+'</h3><div class="authors">'+esc(w.author)+'</div><div class="record">'+publicationId(w)+' · Abstract from '+esc(w.base)+'</div></details>'+outLink(w.doi,'DOI '+w.doi.slice(16))+'<span>Based on the abstract</span></section>';
+  card+='<details class="more"><summary>Check this source</summary><div class="smalltext">'+fmt(w.cit)+' citation'+(w.cit===1?'':'s')+' · Citation percentile '+w.pct.toFixed(2)+'<br>'+esc(w.cat)+' · '+w.year+'</div><div class="smalltext">'+(w.lists.length?esc(w.lists.map(k=>labels[k]).join(' · ')):'No matching journal list in this check.')+'</div><div class="smalltext">'+(strong(w)?'Meets both screening criteria.':(w.pct<75?'Below the 75th percentile. ':'')+(!coreCheck(w)?'Journal does not meet both list requirements.':''))+'</div><div class="trail">'+outLink(w.oa,'OpenAlex record')+' '+outLink(w.sourceId,'Journal record')+' <button data-act="sources">How to read this</button></div></details>';
  }
- let s=over(t.discipline+' · '+w.parent.name)+heading(w.q);
- s+='<p>'+esc(w.summary)+'</p><section class="source"><details><summary>'+esc(w.journal)+' · '+w.year+'</summary><h3>'+esc(w.title)+'</h3><div class="authors">'+esc(w.author)+'</div><div class="record">'+publicationId(w)+' · Abstract from '+esc(w.base)+'</div></details>'+outLink(w.doi,'DOI '+w.doi.slice(16))+'<span>Based on the abstract</span></section>';
- s+='<button class="primary" id="savePin" data-act="p'+w.id+'"></button>';
- s+='<details class="more"><summary>Check this source</summary><div class="smalltext">'+fmt(w.cit)+' citation'+(w.cit===1?'':'s')+' · Citation percentile '+w.pct.toFixed(2)+'<br>'+esc(w.cat)+' · '+w.year+'</div><div class="smalltext">'+(w.lists.length?esc(w.lists.map(k=>labels[k]).join(' · ')):'No matching journal list in this check.')+'</div><div class="smalltext">'+(strong(w)?'Meets both screening criteria.':(w.pct<75?'Below the 75th percentile. ':'')+(!coreCheck(w)?'Journal does not meet both list requirements.':''))+'</div><div class="trail">'+outLink(w.oa,'OpenAlex record')+' '+outLink(w.sourceId,'Journal record')+' <button data-act="sources">How to read this</button></div></details>';
- s+=crumbs(w)+'<p class="access">Interested but can’t open the paper?'+paperContact(w)+'</p>';
- if(searchActive)s+='<button class="inlineLink" data-act="resume">Back to results</button>';
- applyCard(w,s,animate)
+ applyCard(w,card,animate)
 }
-function pinText(w){let a=pins.includes(w.id);el('savePin').innerHTML=icon(a?'check':'pin')+(a?'Unpin question':'Pin question');el('savePin').setAttribute('aria-pressed',String(a))}
+function pinText(w){
+ const button=el('savePin'),pinned=pins.includes(w.id);
+ button.setAttribute('aria-label',pinned?'Unpin question':'Pin question');
+ button.setAttribute('aria-pressed',String(pinned))
+}
 function togglePin(w){
  if(pins.includes(w.id))pins=pins.filter(k=>k!==w.id);
  else{pins.push(w.id);if(pins.length>5){pins.shift();notify('Your oldest pin was replaced. You can keep five at a time.')}}
@@ -3657,19 +3666,15 @@ function manualActions(a){
 function applyCard(w,html,animate=true){
  if(!disclosed(w))return home();
  if(mode==='queue')reviewState.scroll=panel.scrollTop;
- const tools=staffMode?'<button data-act="jumpForm" class="jump">Review this flower ↓</button>':'';
- html=html.replace('</h2>',()=>'</h2>'+statusLine(w)+tools);
- if(staffMode){
-  html=html.replace(/^<div class="reviewNav">.*?<\/div>/,'');
-  html=reviewLinks()+html;
-  const split=html.indexOf('<button class="primary" id="savePin"');
-  if(split>=0){
-   const section=html.slice(split,html.indexOf('</button>',split)+9);
-   html=html.replace(section,'');
-   html=html.replace('<p class="access">',()=>formFor(w)+section+'<p class="access">')
-  }else html+=formFor(w)
- }
- openPanel('question',html);pinText(w);
+ let header=staffMode?reviewLinks():'';
+ header+=over(w.t.discipline+' · '+(w.row?w.t.name:w.parent.name));
+ header+='<div class="questionHead">'+heading(w.q)+'<button type="button" id="savePin" data-act="p'+w.id+'">'+icon('pin')+'</button></div>'+statusLine(w);
+ if(staffMode)header+='<button data-act="jumpForm" class="jump">Review this flower ↓</button>';
+ html+=crumbs(w);
+ if(staffMode)html+=formFor(w);
+ html+='<p class="access">Interested but can’t open the paper?'+paperContact(w)+'</p>';
+ if(searchActive)html+='<button class="inlineLink" data-act="resume">Back to results</button>';
+ openPanel('question',header+html);pinText(w);
  if(staffMode)bindReview(w);
  else if(backend?.comments)loadCommentsFor([w]);
  if(statusFor(w)==='rejected'){
