@@ -19,6 +19,16 @@
   "2027-05-18",
   "Reproduction in Plants"
  ],
+ "Biology|2|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "Reproduction in Humans"
+ ],
+ "Biology|2|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Reproduction in Humans"
+ ],
  "Biology|3|1": [
   "2027-08-06",
   "2027-08-12",
@@ -244,6 +254,31 @@
   "2027-06-24",
   "Determiners"
  ],
+ "English Grammar|10|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Determiners"
+ ],
+ "English Grammar|11|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "Articles"
+ ],
+ "English Grammar|11|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Articles"
+ ],
+ "English Grammar|12|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "Adverbs"
+ ],
+ "English Grammar|12|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Adverbs"
+ ],
  "English Grammar|13|1": [
   "2027-07-16",
   "2027-07-22",
@@ -367,6 +402,11 @@
  "English Grammar|25|1": [
   "2027-09-30",
   "2027-10-06",
+  "Synthesis (Contd.) – Part 3"
+ ],
+ "English Grammar|25|2": [
+  "2027-10-25",
+  "2027-11-07",
   "Synthesis (Contd.) – Part 3"
  ],
  "English Grammar|26|1": [
@@ -518,6 +558,21 @@
   "2027-06-18",
   "2027-06-24",
   "Lines Written in Early Spring"
+ ],
+ "English Literature|4|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Lines Written in Early Spring"
+ ],
+ "English Literature|5|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "Pride and Prejudice"
+ ],
+ "English Literature|5|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Pride and Prejudice"
  ],
  "English Literature|6|1": [
   "2027-07-24",
@@ -769,6 +824,41 @@
   "2027-06-25",
   "Heads of the Important International Offices"
  ],
+ "General Knowledge|14|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Heads of the Important International Offices"
+ ],
+ "General Knowledge|15|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "Names of the World Parliaments"
+ ],
+ "General Knowledge|15|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Names of the World Parliaments"
+ ],
+ "General Knowledge|16|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "Important Official Books"
+ ],
+ "General Knowledge|16|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Important Official Books"
+ ],
+ "General Knowledge|17|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "Violent Volcanoes of the World"
+ ],
+ "General Knowledge|17|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Violent Volcanoes of the World"
+ ],
  "General Knowledge|18|1": [
   "2027-07-16",
   "2027-07-22",
@@ -1002,6 +1092,11 @@
  "General Knowledge|41|1": [
   "2027-10-01",
   "2027-10-07",
+  "New Age Abbreviations"
+ ],
+ "General Knowledge|41|2": [
+  "2027-10-25",
+  "2027-11-07",
   "New Age Abbreviations"
  ],
  "General Knowledge|42|1": [
@@ -1264,6 +1359,16 @@
   "2027-06-30",
   "Migration"
  ],
+ "Geography|3|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "Urbanisation"
+ ],
+ "Geography|3|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Urbanisation"
+ ],
  "Geography|4|1": [
   "2027-08-07",
   "2027-08-13",
@@ -1369,6 +1474,21 @@
   "2027-06-27",
   "उपसर्ग, प्रत्यय एवम् समास (Prefix, Suffix & Compound)"
  ],
+ "Hindi Grammar|5|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "उपसर्ग, प्रत्यय एवम् समास (Prefix, Suffix & Compound)"
+ ],
+ "Hindi Grammar|6|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "संज्ञा (Noun)"
+ ],
+ "Hindi Grammar|6|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "संज्ञा (Noun)"
+ ],
  "Hindi Grammar|7|1": [
   "2027-07-29",
   "2027-08-04",
@@ -1452,6 +1572,11 @@
  "Hindi Grammar|15|1": [
   "2027-09-30",
   "2027-10-06",
+  "वाक्य-विचार (Sentence)"
+ ],
+ "Hindi Grammar|15|2": [
+  "2027-10-25",
+  "2027-11-07",
   "वाक्य-विचार (Sentence)"
  ],
  "Hindi Grammar|16|1": [
@@ -1573,6 +1698,21 @@
   "2027-06-19",
   "2027-06-25",
   "लाख की चूड़ियाँ"
+ ],
+ "Hindi Literature|3|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "लाख की चूड़ियाँ"
+ ],
+ "Hindi Literature|4|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "दीवानों की हस्ती"
+ ],
+ "Hindi Literature|4|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "दीवानों की हस्ती"
  ],
  "Hindi Literature|5|1": [
   "2027-07-21",
@@ -1739,6 +1879,11 @@
   "2027-06-30",
   "Advent of the English East India Company"
  ],
+ "History|4|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Advent of the English East India Company"
+ ],
  "History|5|1": [
   "2027-07-16",
   "2027-07-22",
@@ -1779,16 +1924,6 @@
   "2027-09-09",
   "The Great Uprising of 1857"
  ],
- "History|13|1": [
-  "2027-09-09",
-  "2027-09-15",
-  "Organs of the Indian Government"
- ],
- "History|13|2": [
-  "2027-09-09",
-  "2027-09-22",
-  "Organs of the Indian Government"
- ],
  "History|9|1": [
   "2027-09-23",
   "2027-09-29",
@@ -1809,16 +1944,6 @@
   "2027-11-22",
   "The Rise of Indian Nationalism"
  ],
- "History|14|1": [
-  "2027-11-23",
-  "2027-11-29",
-  "The United Nations"
- ],
- "History|14|2": [
-  "2027-11-23",
-  "2027-12-06",
-  "The United Nations"
- ],
  "History|11|1": [
   "2027-12-06",
   "2027-12-12",
@@ -1838,6 +1963,26 @@
   "2027-12-20",
   "2028-01-02",
   "Mahatma Gandhi and the Indian National Movement: 1917–1947"
+ ],
+ "History|13|1": [
+  "2027-09-09",
+  "2027-09-15",
+  "Organs of the Indian Government"
+ ],
+ "History|13|2": [
+  "2027-09-09",
+  "2027-09-22",
+  "Organs of the Indian Government"
+ ],
+ "History|14|1": [
+  "2027-11-23",
+  "2027-11-29",
+  "The United Nations"
+ ],
+ "History|14|2": [
+  "2027-11-23",
+  "2027-12-06",
+  "The United Nations"
  ],
  "Mathematics|0|1": [
   "2027-04-07",
@@ -1893,6 +2038,21 @@
   "2027-06-21",
   "2027-06-27",
   "Sets"
+ ],
+ "Mathematics|5|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Sets"
+ ],
+ "Mathematics|6|1": [
+  "2027-07-12",
+  "2027-07-18",
+  "Percent and Percentage"
+ ],
+ "Mathematics|6|2": [
+  "2027-07-12",
+  "2027-07-25",
+  "Percent and Percentage"
  ],
  "Mathematics|7|1": [
   "2027-07-26",
@@ -1977,6 +2137,11 @@
  "Mathematics|15|1": [
   "2027-09-30",
   "2027-10-06",
+  "Understanding Shapes (Including Polygons)"
+ ],
+ "Mathematics|15|2": [
+  "2027-10-25",
+  "2027-11-07",
   "Understanding Shapes (Including Polygons)"
  ],
  "Mathematics|16|1": [
@@ -2142,6 +2307,11 @@
  "Value Education|2|1": [
   "2027-06-21",
   "2027-06-27",
+  "Get Going"
+ ],
+ "Value Education|2|2": [
+  "2027-07-12",
+  "2027-07-25",
   "Get Going"
  ],
  "Value Education|3|1": [

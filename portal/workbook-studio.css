@@ -304,3 +304,18 @@
  #dtk-class-eight .dtk-peer-row h2{font-size:18px}
  #dtk-class-eight .dtk-peer-row>.dtk-between>div{flex-basis:100%}
 }
+
+/* Subject colours match the calendar and its date key. */
+#dtk-class-eight .dtk-tile:disabled{background:var(--paper);border-color:var(--line);color:var(--muted)}
+#dtk-class-eight .dtk-tile:disabled small{color:var(--ink);font-weight:600}
+#dtk-class-eight .dtk-tile>span{min-width:0;overflow-wrap:anywhere}
+#dtk-class-eight .dtk-band.dtk-work{height:11px}
+#dtk-class-eight :is(.dtk-busy,.dtk-selected){background:var(--subject-colour,var(--booked))}
+#dtk-class-eight .dtk-selected{background-image:repeating-linear-gradient(135deg,transparent 0 3px,#ffffff70 3px 5px)}
+#dtk-key .dtk-subject-key{display:flex;flex:1 0 100%;flex-wrap:wrap;gap:8px 18px;align-items:baseline;padding-top:10px;border-top:1px solid var(--line);margin-top:5px;color:var(--ink);font-variant-numeric:tabular-nums}
+#dtk-key .dtk-subject-key i{flex-shrink:0}
+#dtk-class-eight .dtk-owner{margin:10px 0 16px}
+#dtk-class-eight .dtk-link.dtk-remove{color:var(--book-text)}
+#dtk-class-eight .dtk-confirm{margin-bottom:14px}
+#dtk-class-eight .dtk-meta+.dtk-control{padding-top:2px}
+#dtk-class-eight #dtk-restart{width:17px;height:17px;accent-color:var(--sea)}

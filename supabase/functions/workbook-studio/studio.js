@@ -18,6 +18,7 @@ function valid(value,limit){
 async function result(q){
   const {data,error}=await q;
   if(error){
+    if(error.code==="23505"&&/studio_one_subject/.test(error.message||""))throw new Failure("This subject already has a workbook. Refresh to choose another subject.",409);
     if(error.code==="23P01")throw new Failure("Those dates were just reserved. Refresh to see the remaining dates.",409);
     if(["40001","23505","P0002","23503","PGRST116"].includes(error.code))throw new Failure("The workbook has changed. Refresh before continuing.",409);
     if(error.code==="42501")throw new Failure("This action is not available to your account.",403);
@@ -61,7 +62,7 @@ async function reviewData(db,me,projects){
   }
   const reviews=projects.filter(p=>!p.done&&p.owner!==me.id).map(p=>{
     const m=mine.find(m=>m.project===p.id);
-    const row={id:p.id,title:p.title,chapter:p.chapter,starts:p.starts,ends:p.ends,status:m?.status||"none",revision:m?.changed_at};
+    const row={id:p.id,rev:p.rev??0,title:p.title,chapter:p.chapter,starts:p.starts,ends:p.ends,status:m?.status||"none",revision:m?.changed_at};
     if(row.status==="approved"){
       row.topic=p.topic;
       row.draft=latest(p);
@@ -87,7 +88,7 @@ async function membership(db,me,p,q){
       "This request has changed. Refresh before continuing.",409);
   }else if(q.action==="joinReview"){
     if(!m){
-      await result(db.from("studio_reviewers").insert({project:p.id,reviewer,status:"pending"}));
+      await result(db.from("studio_reviewers").insert({project:p.id,reviewer,status:"pending",project_rev:p.rev??0}));
       return {};
     }
     check(m.status==="withdrawn","You already have a decision or a request for this workbook.",409);
@@ -97,7 +98,7 @@ async function membership(db,me,p,q){
     status="withdrawn";
   }
   check(q.revision===m.changed_at,"This request has changed. Refresh before continuing.",409);
-  await result(db.from("studio_reviewers").update({status}).eq("project",p.id).eq("reviewer",reviewer)
+  await result(db.from("studio_reviewers").update({status,project_rev:p.rev??0}).eq("project",p.id).eq("reviewer",reviewer)
     .eq("status",m.status).eq("changed_at",m.changed_at).select("status").single());
   return {};
 }
@@ -117,7 +118,7 @@ async function feedback(db,me,p,q,file){
   const body=file&&!q.text?null:valid(q.text,20000);
   const name=file?filename(file):null;
   const path=file?p.id+"/feedback-"+crypto.randomUUID():null;
-  const record={project:p.id,draft:q.draft,author:me.id,name,path,body};
+  const record={project:p.id,project_rev:p.rev??0,draft:q.draft,author:me.id,name,path,body};
   if(!file)await result(db.from("studio_feedback").insert(record));
   else await storeDocument(db,"studio_feedback",record,file);
   return {};
@@ -130,7 +131,7 @@ async function list(db,me){
   const admin=me.role==="admin";
   const health=await result(db.from("studio_health").select("provider").maybeSingle());
   const mailReady=["gmail","resend","apps_script"].includes(health?.provider);
-  const projects=await result(db.from("studio_projects").select("id,title,i,weeks,starts,ends,owner,turn,done,chapter,topic,changed_at,target").order("starts"));
+  const projects=await result(db.from("studio_projects").select("id,title,i,weeks,starts,ends,owner,turn,done,chapter,topic,changed_at,target,rev").order("starts"));
   const {reviews,inbox}=await reviewData(db,me,projects);
   const busy=projects.map(p=>({id:p.id,title:p.title,i:p.i,weeks:p.weeks,starts:p.starts,ends:p.ends,a:Date.parse(p.starts)/86400000,b:Date.parse(p.ends)/86400000}));
   let query=db.from("studio_projects").select("*").order("changed_at",{ascending:false});
@@ -154,7 +155,7 @@ async function list(db,me){
       ...letter(p,m,files[m.turn-1]?.at?new Date(files[m.turn-1].at).toISOString():p.changed_at,mentor)
     }));
     const {id,owner,title,i,weeks,topic,idea,target}=p;
-    return {id,owner,mentor,title,i,weeks,topic,idea,target,created:Date.parse(p.created_at),files,...inbox(p),removed:hidden,messages:mail};
+    return {id,owner,mentor,title,i,weeks,topic,idea,target,rev:p.rev??0,revisionNote:p.revision_note||"",created:Date.parse(p.created_at),files,...inbox(p),removed:hidden,messages:mail};
   });
   return {items,busy,mailReady,reviews};
 }
@@ -178,7 +179,7 @@ async function submit(db,me,p,q,file){
     bytes=new TextEncoder().encode(text);
   }
   const path=p.id+"/"+n+"-"+crypto.randomUUID();
-  return await storeDocument(db,"studio_documents",{project:p.id,n,actor:me.id,name,path,label,changes,text_content:text},bytes);
+  return await storeDocument(db,"studio_documents",{project:p.id,project_rev:p.rev??0,n,actor:me.id,name,path,label,changes,text_content:text},bytes);
 }
 async function storeDocument(db,table,record,bytes){
   const {path}=record;
@@ -200,23 +201,50 @@ async function storeDocument(db,table,record,bytes){
   }
   return {};
 }
+function proposalFields(slots,q){
+  const {title,i,weeks,target}=q;
+  check(typeof title==="string"&&!title.includes("|")&&Number.isInteger(i)&&[1,2].includes(weeks)&&[1,2,3,4].includes(target));
+  const slot=slots[title+"|"+i+"|"+weeks];
+  check(!!slot,"Choose an available chapter and workbook period.");
+  const [starts,ends,chapter]=slot;
+  return {title,i,weeks,target,chapter,starts,ends,topic:valid(q.topic,160),idea:valid(q.idea,12000)};
+}
+async function ownerAction(db,slots,me,p,q){
+  const staffDelete=me.role==="admin"&&q.action==="delete";
+  check(p.owner===me.id||staffDelete,"Only the proposer can change this workbook.",403);
+  const rev=p.rev??0;
+  check(Number.isInteger(q.n)&&Number.isInteger(q.rev),"Open the latest proposal before making changes.",409);
+  check(q.n===p.turn&&q.rev===rev,"Your proposal has changed. Refresh before continuing.",409);
+  let details={};
+  if(q.action==="edit"){
+    check(q.restart===undefined||typeof q.restart==="boolean");
+    details={...proposalFields(slots,q),restart:q.restart===true};
+  }else if(q.action==="rewind"){
+    const keep=q.keep;
+    check(Number.isInteger(keep)&&keep>=0&&keep<p.turn&&(keep===0||keep%2===1),"Select a response to reopen.");
+    details={keep,reason:keep===0&&q.reason?valid(q.reason,1000):""};
+  }
+  return await result(db.rpc("studio_owner_action",{book_id:p.id,actor_id:me.id,expected_turn:p.turn,
+    expected_rev:rev,operation:q.action,details}));
+}
 async function route(db,slots,me,q,file){
   const admin=me.role==="admin";
   check(q&&typeof q.action==="string"&&(!file||["submit","peerFeedback"].includes(q.action)));
   if(q.action==="list")return await list(db,me);
   if(q.action==="propose"){
-    const {title,i,weeks,target}=q;
-    check(typeof title==="string"&&!title.includes("|")&&Number.isInteger(i)&&[1,2].includes(weeks)&&[1,2,3,4].includes(target));
-    const slot=slots[title+"|"+i+"|"+weeks];
-    check(!!slot,"Choose an available chapter and workbook period.");
-    const [starts,ends,chapter]=slot;
-    return await result(db.from("studio_projects").insert({owner:me.id,title,i,weeks,target,chapter,starts,ends,
-      topic:valid(q.topic,160),idea:valid(q.idea,12000)}).select("id").single());
+    return await result(db.from("studio_projects").insert({owner:me.id,...proposalFields(slots,q)}).select("id").single());
   }
   const id=q.id;
   check(uuid.test(id));
   const p=await result(db.from("studio_projects").select("*").eq("id",id).maybeSingle());
   check(p,"Workbook not found.",404);
+  if(["edit","rewind","delete"].includes(q.action)){
+    check(admin||p.owner===me.id,"Workbook not found.",404);
+    return await ownerAction(db,slots,me,p,q);
+  }
+  if(["submit","joinReview","leaveReview","reviewDecision","peerFeedback","message","hide"].includes(q.action)){
+    check((q.rev??0)===(p.rev??0),"This proposal has changed. Refresh before continuing.",409);
+  }
   if(["joinReview","leaveReview","reviewDecision"].includes(q.action))return await membership(db,me,p,q);
   if(q.action==="peerFeedback")return await feedback(db,me,p,q,file);
   if(q.action==="feedbackDownload"){
@@ -242,9 +270,7 @@ async function route(db,slots,me,q,file){
   check(admin,"Super mentor access required.",403);
   if(q.action==="message"){
     check(p.turn===q.n&&p.turn%2===1&&!p.done,"The mentor has already responded. Refresh this page.",409);
-    await result(db.from("studio_mail").insert({project:id,turn:p.turn,kind:"Personal",body:valid(q.body,5000)}));
-  }else if(q.action==="delete"){
-    await result(db.from("studio_projects").delete().eq("id",id));
+    await result(db.from("studio_mail").insert({project:id,turn:p.turn,kind:"Personal",project_rev:p.rev??0,body:valid(q.body,5000)}));
   }else if(q.action==="hide"){
     const key=valid(q.key,80);
     check(typeof q.hidden==="boolean");

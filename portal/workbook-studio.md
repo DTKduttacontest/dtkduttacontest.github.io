@@ -4,7 +4,19 @@ Open /portal/?workbook=studio with an approved mentor or administrator account. 
 
 ## Handoffs
 
-A proposal reserves a student date range across subjects. The server accepts only combinations in slots.json. Keep this file in sync with the chapter data and school breaks in portal/workbook-studio.js. The dates are 2027–28 teaching estimates. Students can work through vacations. Exams block workbook dates. The database rejects concurrent overlapping reservations.
+Each subject can have one workbook, including approved work. History and Civics share a reservation. The calendar uses a different colour for each subject and lists the chapter and dates alongside it. Student dates cannot overlap across subjects.
+
+Class dates are estimates for 2027–28. A workbook starts after the last class, skipping Sunday as a start day. A vacation can be used for workbook tasks. If an exam interrupts either week, the complete period moves past the exam. The two durations are checked independently. A period extending beyond 31 January is unavailable. Only recorded textbook pages appear. A known first page can be shown even when the last page is unknown.
+
+Use portal/workbook-calendar.js for teaching dates and breaks. Run `node tests/calendar.test.mjs --write-slots` to refresh the server’s allowed dates after changing the school calendar. Check any existing bookings before publishing a new calendar.
+
+## Changing a proposal
+
+Open My workbooks, choose the workbook and select Edit proposal. Changing the topic, description, chapter, student duration or return target keeps existing files unless the proposer confirms a restart. Switching subject ends previous peer access. Dates and subject change together, so a conflict leaves the original reservation intact.
+
+Request another questionnaire lets the proposer explain what should change. After later stages this action is labelled Start over. It keeps the proposal and dates, clears the old documents and reviews, and returns the task to the super mentor. Under Files and proposal, reopening a response keeps the document it answers and its original deadline. All later work is removed on confirmation. Delete proposal releases the subject and the dates. Download any files you want to keep before confirming removal.
+
+## Preparing the workbook
 
 The super mentor copies the questionnaire prompt into ChatGPT and returns the questionnaire to the portal. The mentor's one to four week return target starts when the questionnaire arrives. The super mentor uses the completed answers with Claude outside the portal, then uploads the first draft. Two rounds of mentor feedback lead to a final draft. The mentor can approve or request further changes. Only explicit approval finishes the workflow. Student publication is a separate action.
 
@@ -20,7 +32,7 @@ Deleting a prompt or message hides its portal copy. Deleting the entire project 
 
 ## Backend
 
-Apply the studio migrations in order, including studio_peer_reviews. Deploy supabase/functions/workbook-studio with gateway JWT verification disabled for this function only. It validates portal JWTs using Auth and checks roles and ownership against profiles. The internal worker uses one-time database tickets. Direct browser access to tables and files is disabled.
+Apply the studio migrations in order, including studio_peer_reviews and studio_proposal_changes. Deploy supabase/functions/workbook-studio with gateway JWT verification disabled for this function only. It validates portal JWTs using Auth and checks roles and ownership against profiles. The internal worker uses one-time database tickets. Direct browser access to tables and files is disabled.
 
 Ready messages are queued on handoff. The reminder job runs at 22:00 UTC on Fridays, fixed 5 pm EST throughout the year. It checks for an open mentor task. A five-minute worker retries outstanding deliveries. Responses cancel pending mail for that task. The destination always comes from the approved owner's verified account.
 
@@ -40,5 +52,5 @@ The studio shows a paused notice while there is no sender. A configured provider
 Run the offline tests with Node 24 from the repository root.
 
 ```sh
-node --test tests/studio.test.mjs
+node --test tests/*.test.mjs
 ```

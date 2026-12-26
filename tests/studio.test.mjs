@@ -15,6 +15,55 @@ const ok=data=>({data,error:null});
 const fail=code=>({error:{code,message:'internal database detail'},data:null});
 const uuid=()=>crypto.randomUUID();
 
+function reservationError(rows,slot,except){
+  const others=rows.filter(p=>p.id!==except);
+  if(others.some(p=>p.title===slot.title)){
+    return {data:null,error:{code:'23505',message:'duplicate key value violates unique constraint "studio_one_subject"'}};
+  }
+  if(others.some(p=>p.starts<=slot.ends&&p.ends>=slot.starts))return fail('23P01');
+}
+
+// Stand in for the SQL transaction so the handler contract can be exercised offline.
+// A conflict must leave the old reservation and any associated documents untouched.
+function ownerAction(db,{book_id,actor_id,expected_turn,expected_rev,operation,details}){
+  const t=db.tables,p=t.studio_projects.find(row=>row.id===book_id);
+  if(!p)return fail('P0002');
+  const admin=t.profiles.some(u=>u.id===actor_id&&u.role==='admin');
+  if(p.owner!==actor_id&&!(operation==='delete'&&admin))return fail('42501');
+  if(p.turn!==expected_turn||p.rev!==expected_rev)return fail('40001');
+  let keep=p.turn;
+  if(operation==='edit'){
+    const {restart,...changes}=details;
+    const issue=reservationError(t.studio_projects,changes,p.id);
+    if(issue)return issue;
+    if(restart)keep=0;
+    if(changes.title!==p.title)t.studio_reviewers=t.studio_reviewers.filter(r=>r.project!==book_id);
+    Object.assign(p,changes);
+  }else if(operation==='rewind'){
+    keep=details.keep;
+    if(!Number.isInteger(keep)||keep<0||keep>=p.turn)return fail('40001');
+    p.revision_note=details.reason;
+  }else if(operation==='delete'){
+    keep=0;
+    t.studio_projects=t.studio_projects.filter(row=>row.id!==book_id);
+  }else return fail('42501');
+  if(keep<p.turn||operation==='delete'){
+    for(const [key,n] of [['studio_documents','n'],['studio_feedback','draft']]){
+      t[key]=t[key].filter(row=>{
+        if(row.project!==book_id||row[n]<keep)return true;
+        if(row.path)t.studio_cleanup.push({path:row.path});
+        return false;
+      });
+    }
+    t.studio_mail=t.studio_mail.filter(m=>m.project!==book_id||m.turn<=keep);
+    t.studio_hidden=t.studio_hidden.filter(h=>h.project!==book_id);
+    if(!keep)t.studio_reviewers=t.studio_reviewers.filter(r=>r.project!==book_id);
+    Object.assign(p,{turn:keep,done:false,changed_at:now});
+  }
+  if(operation!=='delete')p.rev++;
+  return ok({id:book_id});
+}
+
 // Minimal Supabase query builder. Authorization is intentionally NOT implemented
 // here so a handler that forgets an ownership check will fail the tests.
 class Query {
@@ -51,8 +100,9 @@ class Query {
       if(name==='studio_reviewers')Object.assign(item,{changed_at:now});
       if(name==='studio_feedback')Object.assign(item,{id:uuid()});
       if(name==='studio_projects'){
-        if(table.some(p=>p.starts<=row.ends&&p.ends>=row.starts))return fail('23P01');
-        Object.assign(item,{id:uuid(),changed_at:now,turn:0,done:false});
+        const issue=reservationError(table,row);
+        if(issue)return issue;
+        Object.assign(item,{id:uuid(),changed_at:now,turn:0,rev:0,done:false});
       }
       if(name==='studio_mail')Object.assign(item,{id:uuid(),status:'queued',attempts:0,due_at:'2000-01-01T00:00:00Z'});
       if(name==='studio_documents'){
@@ -80,7 +130,10 @@ function setup(){
   const tables={profiles:Object.values(users),studio_projects:[],studio_documents:[],studio_mail:[],studio_hidden:[],
     studio_reviewers:[],studio_feedback:[],studio_tickets:[],studio_cleanup:[],studio_health:[],studio_relay:[]};
   const blobs=new Map(),signatures=[],account={email:'mentor@example.invalid',email_confirmed_at:now};
-  const db={tables,from:name=>new Query(db,name),auth:{
+  const db={tables,from:name=>new Query(db,name),async rpc(name,params){
+    assert.equal(name,'studio_owner_action');
+    return ownerAction(db,params);
+  },auth:{
     getUser:async key=>users[key]?ok({user:{id:users[key].id}}):fail('invalid'),
     admin:{getUserById:async id=>{assert.equal(id,users.mentor.id);return ok({user:account});}}
   },storage:{from(bucket){
@@ -166,10 +219,10 @@ test('a peer can discover the chapter without private proposal, document or mess
   assert.deepEqual(peer.items,[]);assert.equal(peer.busy.length,1);
   assert.equal(peer.busy[0].a,Date.parse(slots['Biology|0|2'][0])/86400000);
   for(const field of ['topic','idea','owner','name','path','messages','files'])assert.ok(!(field in peer.busy[0]));
-  for(const action of ['download','submit','message','hide','delete']){
+  for(const action of ['download','submit','message','hide','edit','rewind','delete']){
     await request('peer',action,{id,index:0,n:1,text:'forged',role:'admin',owner:users.mentor.id},404);
   }
-  for(const action of ['message','hide','delete'])await request('mentor',action,{id,n:1,body:'no',key:'prompt-0',hidden:true},403);
+  for(const action of ['message','hide'])await request('mentor',action,{id,n:1,body:'no',key:'prompt-0',hidden:true},403);
   assert.equal(signatures.length,0);assert.equal(tables.studio_documents.length,1);
   const [mine]=(await request('mentor','list')).items;
   assert.equal(mine.files[0].text,'Secret questionnaire');assert.deepEqual(mine.messages,[]);
@@ -256,7 +309,9 @@ test('only a valid message or prompt can be hidden, without deleting the reserva
   assert.equal(item.files.length,1);
   await request('admin','hide',{id,key:'prompt-0',hidden:false});
   assert.deepEqual((await request('admin','list')).items[0].removed,[mid]);
-  await request('admin','delete',{id});assert.equal(tables.studio_projects.length,0);
+  await request('admin','delete',{id},409);
+  await request('admin','delete',{id,n:0,rev:0},409);
+  await request('admin','delete',{id,n:1,rev:0});assert.equal(tables.studio_projects.length,0);
 });
 
 test('review deadlines start at each delivery and only the questionnaire depends on the chosen weeks',()=>{
@@ -512,7 +567,7 @@ test('separate reviewers cannot read one another’s feedback or carry access to
   const {users,request,start,tables}=setup(),id=await start();
   users.second={...users.peer,id:uuid(),display_name:'Second reviewer'};
   tables.profiles.push(users.second);
-  const other=(await request('admin','propose',{...proposal,i:3})).id;
+  const other=(await request('admin','propose',{...proposal,title:'Physics',i:3})).id;
   for(const project of [id,other]){
     for(let n=0;n<3;n++)await request(project===other||n!==1?'admin':'mentor','submit',{id:project,n,text:'File '+n});
   }
@@ -533,4 +588,128 @@ test('separate reviewers cannot read one another’s feedback or carry access to
   const again=(await request('peer','list')).reviews.find(r=>r.id===id);
   await request('peer','joinReview',{id,revision:again.revision});
   await request('peer','download',{id,index:2},403);
+});
+
+const historyIdea={...proposal,title:'History',i:11,weeks:1,topic:'Divide and rule',idea:'Compare two accounts of the partition of Bengal.'};
+
+test('Biology after exams is selectable, but a second Biology workbook requires releasing the first',async()=>{
+  const {request,tables}=setup();
+  const biology={...proposal,i:2,topic:'Reproduction in Humans',idea:'Explain the sequence of events using a labelled drawing.'};
+  const {id}=await request('mentor','propose',{...biology,weeks:1,starts:'2027-07-01',ends:'2027-07-07'});
+  const p=tables.studio_projects[0];
+  assert.deepEqual([p.starts,p.ends,p.chapter],['2027-07-12','2027-07-18','Reproduction in Humans']);
+  const {busy}=await request('peer','list');
+  assert.deepEqual([busy[0].title,busy[0].i,busy[0].weeks],['Biology',2,1]);
+  for(const key of ['mentor','peer','admin']){
+    const duplicate=await request(key,'propose',{...proposal,i:5},409);
+    assert.match(duplicate.error,/subject|biology/i);
+  }
+  await request('mentor','edit',{...biology,id,n:0,rev:0,restart:false});
+  assert.deepEqual([p.starts,p.ends],['2027-07-12','2027-07-25']);
+  await request('mentor','delete',{id,n:0,rev:1});
+  assert.deepEqual((await request('peer','list')).busy,[]);
+  const replacement=await request('peer','propose',{...proposal,i:5});
+  assert.notEqual(replacement.id,id);
+});
+
+test('owner can lengthen History and adjust the return target while keeping files and rejecting stale submissions',async()=>{
+  const {request,tables,users}=setup();
+  const {id}=await request('mentor','propose',historyIdea);
+  await request('admin','submit',{id,n:0,text:'Read both accounts.'});
+  const before=(await request('mentor','list')).items[0];
+  assert.equal(before.rev,0);
+  const edit={...historyIdea,id,n:1,rev:0,weeks:2,target:4,restart:false};
+  await request('admin','edit',edit,403);
+  await request('admin','rewind',{id,n:1,rev:0,keep:0,reason:'Wrong user'},403);
+  for(const op of ['edit','delete','rewind']){
+    await request('mentor',op,{...edit,rev:undefined,keep:0},409);
+    await request('mentor',op,{...edit,n:undefined,keep:0},409);
+  }
+  await request('mentor','edit',{...edit,n:0},409);
+  await request('mentor','edit',{...edit,owner:users.peer.id,starts:'2030-01-01',ends:'2031-01-01',chapter:'Wrong'});
+  const p=tables.studio_projects[0];
+  assert.deepEqual([p.starts,p.ends,p.chapter],slots['History|11|2']);
+  assert.deepEqual([p.owner,p.rev,p.turn,p.target,p.weeks],[users.mentor.id,1,1,4,2]);
+  const after=(await request('mentor','list')).items[0];
+  assert.equal(after.rev,1);
+  assert.deepEqual(after.files,before.files);
+  await request('mentor','edit',edit,409);
+  await request('mentor','delete',{id,n:1,rev:0},409);
+  await request('mentor','rewind',{id,n:1,rev:0,keep:0},409);
+  await request('mentor','submit',{id,n:1,rev:0,text:'Stale answer'},409);
+  await request('mentor','submit',{id,n:1,text:'Missing revision'},409);
+  await request('admin','hide',{id,key:'prompt-0',hidden:true,rev:0},409);
+  await request('admin','hide',{id,key:'prompt-0',hidden:true,rev:1});
+  await request('admin','message',{id,n:1,rev:0,body:'Obsolete'},409);
+  await request('admin','message',{id,n:1,rev:1,body:'Please review.'});
+  assert.equal(tables.studio_mail.at(-1).project_rev,1);
+  await request('mentor','submit',{id,n:1,rev:1,text:'Current answer'});
+  assert.equal(p.turn,2);
+  assert.equal(p.rev,1);
+});
+
+test('failed rescheduling or moving to a reserved subject preserves the original proposal and files',async()=>{
+  const {request,tables}=setup();
+  const {id}=await request('mentor','propose',historyIdea);
+  await request('admin','submit',{id,n:0,text:'History questions'});
+  await request('peer','propose',{...proposal,title:'English Grammar',i:33,weeks:1});
+  const snapshot=structuredClone(tables);
+  const edit={...historyIdea,id,n:1,rev:0,restart:false};
+  await request('mentor','edit',{...edit,weeks:2},409);
+  await request('mentor','edit',{...edit,title:'English Grammar',i:0,restart:true},409);
+  await request('mentor','edit',{...edit,weeks:3},400);
+  await request('mentor','edit',{...edit,i:999,restart:true},400);
+  assert.deepEqual(tables,snapshot);
+});
+
+test('owner can reject a questionnaire, restart the topic, then withdraw the reservation and reclaim the subject',async()=>{
+  const {request,tables}=setup();
+  const {id}=await request('mentor','propose',historyIdea);
+  await request('admin','submit',{id,n:0,text:'Unsuitable questionnaire'});
+  await request('mentor','rewind',{id,n:1,rev:0,keep:0,reason:'Ask about the original documents.'});
+  const state=async()=>(await request('mentor','list')).items[0];
+  const reset=await state();
+  assert.deepEqual([reset.id,reset.rev,reset.topic,reset.files.length],[id,1,historyIdea.topic,0]);
+  assert.equal((await request('admin','list')).items[0].revisionNote,'Ask about the original documents.');
+  assert.equal(tables.studio_mail.filter(m=>m.status==='queued').length,0);
+  assert.equal(tables.studio_cleanup.length,1);
+  await request('admin','submit',{id,n:0,rev:0,text:'Stale questionnaire'},409);
+  await request('admin','submit',{id,n:0,rev:1,text:'New questions'});
+  await request('mentor','submit',{id,n:1,rev:1,text:'My answers'});
+  await request('peer','joinReview',{id,rev:0},409);
+  await request('peer','joinReview',{id,rev:1});
+  await request('mentor','edit',{...historyIdea,id,n:2,rev:1,i:8,topic:'The uprising of 1857',idea:'Compare witness accounts.',restart:true});
+  const fresh=await state();
+  assert.deepEqual([fresh.rev,fresh.i,fresh.topic,fresh.files.length,fresh.reviewers.length],[2,8,'The uprising of 1857',0,0]);
+  assert.deepEqual([tables.studio_projects[0].starts,tables.studio_projects[0].ends],slots['History|8|1'].slice(0,2));
+  await request('admin','submit',{id,n:0,rev:2,text:'Evidence questions'});
+  await request('mentor','delete',{id,n:1,rev:2});
+  assert.deepEqual((await request('admin','list')).busy,[]);
+  assert.equal(tables.studio_documents.length,0);
+  assert.equal(tables.studio_mail.filter(m=>m.status==='queued').length,0);
+  await request('mentor','propose',historyIdea);
+});
+
+test('approval does not silently reopen the subject, and the author can withdraw the final approval',async()=>{
+  const {request,start,tables}=setup();
+  const id=await start();
+  for(let n=0;n<8;n++)await request(n%2?'mentor':'admin','submit',{id,n,rev:0,text:n===7?'Approved':'Text '+n,changes:false});
+  assert.equal(tables.studio_projects[0].done,true);
+  await request('peer','propose',{...proposal,i:5},409);
+  await request('mentor','rewind',{id,n:8,rev:0,keep:7,reason:'One last correction.'});
+  const p=tables.studio_projects[0];
+  assert.deepEqual([p.rev,p.turn,p.done,tables.studio_documents.length],[1,7,false,7]);
+  await request('mentor','submit',{id,n:7,rev:1,text:'Check the labels.',changes:true});
+  assert.equal(p.done,false);
+});
+
+test('moving a proposal frees its former subject and dates, with ownership fixed by the portal',async()=>{
+  const {start,request,users}=setup(),id=await start();
+  await request('mentor','edit',{...historyIdea,id,n:0,rev:0,owner:users.peer.id,restart:true});
+  const mine=(await request('mentor','list')).items[0];
+  assert.deepEqual([mine.id,mine.owner,mine.title,mine.rev],[id,users.mentor.id,'History',1]);
+  const peer=(await request('peer','list')).busy;
+  assert.deepEqual(peer.map(p=>[p.title,p.i,p.weeks]),[['History',11,1]]);
+  await request('peer','propose',proposal);
+  await request('peer','propose',{...historyIdea,i:8},409);
 });
