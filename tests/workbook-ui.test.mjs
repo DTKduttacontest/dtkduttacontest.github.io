@@ -523,3 +523,63 @@ test('cancelling a task switch keeps proposal edits',async t=>{
  a.match(w.ui(),/Complete your questionnaire/);
  a.equal(w.events.length,0);
 });
+
+test('the same teaching guidance appears once in preview, copy and manual copy without editing the proposal',async t=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+ t.after(()=>{if(original)Object.defineProperty(globalThis,'navigator',original);else delete globalThis.navigator});
+ const clipboard={};
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard}});
+ for(const n of [0,2,4,6,8]){
+  const p=structuredClone({...history,files:files(n),idea:'A letter & a report <compare> "custom"\nWhich came first?',revisionNote:'Keep the Banaras comparison.'});
+  if(n===8)p.files[7].changes=true;
+  const before=structuredClone(p);
+  const w=await setup('admin',[p]);
+  let copied;
+  clipboard.writeText=async text=>{copied=text};
+  await w.click({copy:String(n)});
+  a.equal(w.get('copied-'+n).textContent,'Prompt copied.');
+  const escaped=copied.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  a.ok(w.ui().includes(escaped),'preview matches copied text at step '+n);
+  a.equal(copied.split('Use the D.T.K. Class 8 format.').length,2);
+  a.equal(copied.split(JSON.stringify(p.idea)).length,2);
+  a.match(copied,/Before asking for an interpretation/);
+  a.match(copied,/intent from outcome/);
+  a.doesNotMatch(copied,/shared inputs|Reviewer One/);
+  if(!n){
+   a.match(copied,/Keep the Banaras comparison/);
+   a.match(copied,/Produce only the questionnaire/);
+   a.match(copied,/There is no minimum/);
+  }else{
+   a.match(copied,/Completed questionnaire/);
+   a.match(copied,/Step 1/);
+   a.match(copied,/separate review note/);
+   if(n>2)a.match(copied,/Preserve approved material/);
+  }
+  clipboard.writeText=async()=>{throw new Error('Unavailable')};
+  await w.click({copy:String(n)});
+  a.equal(w.get('clipboard-'+n).value,copied);
+  a.equal(w.get('clipboard-'+n).hidden,false);
+  a.deepEqual(p,before);
+  a.deepEqual(w.events,[]);
+ }
+});
+
+test('a short idea gets the relevant discipline in both prompts without importing an example workbook',async()=>{
+ for(const [base,rule] of [
+  [physics,/without assuming the rule under test/],
+  [{...history,i:13},/limits of its power/],
+  [{...physics,title:'Hindi Literature'},/competing readings/],
+  [{...physics,title:'Mathematics'},/boundary case/]
+ ]){
+  for(const n of [0,2]){
+   const p={...base,topic:'A question',idea:'Compare two examples.',files:files(n)};
+   const w=await setup('admin',[p]);
+   a.match(w.ui(),rule);
+   a.doesNotMatch(w.ui(),/intent from outcome|Pandey|Newton|Moon’s motion/);
+  }
+ }
+ const mentor=await setup('mentor',[{...history,files:[]}]);
+ await mentor.click({copy:'0'});
+ a.equal(mentor.get('clipboard-0').value,'');
+ a.doesNotMatch(mentor.ui(),/Read prompt|Copy ChatGPT prompt/);
+});
