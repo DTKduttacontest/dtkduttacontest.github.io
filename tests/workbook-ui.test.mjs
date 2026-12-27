@@ -13,9 +13,9 @@ const slot=p=>{
  const [starts,ends,chapter]=slots[[p.title,p.i,p.weeks].join('|')];
  return {id:p.id,title:p.title,i:p.i,weeks:p.weeks,starts,ends,chapter,a:Date.parse(starts)/86400000,b:Date.parse(ends)/86400000};
 };
-async function setup(who='mentor',projects=structuredClone([history,physics]),{reviews=[],myAttachments=[]}={}){
- const events=[], nodes={}, handles={},downloads=[];
- const node=key=>nodes[key]??={innerHTML:'',textContent:'',value:'',dataset:{},hidden:true,disabled:false,id:key.slice(1),setAttribute(){},removeAttribute(){},select(){},focus(){},setCustomValidity(){},reportValidity(){},querySelector:node,showModal(){this.open=true},close(){this.open=false}};
+async function setup(who='mentor',projects=structuredClone([history,physics]),{reviews=[],myAttachments=[],search=""}={}){
+ const events=[], nodes={}, handles={},downloads=[], scrolls=[];
+ const node=key=>nodes[key]??={innerHTML:'',textContent:'',value:'',dataset:{},hidden:true,disabled:false,id:key.slice(1),setAttribute(){},removeAttribute(){},select(){},focus(){},scrollIntoView(){scrolls.push(key)},setCustomValidity(){},reportValidity(){},querySelector:node,showModal(){this.open=true},close(){this.open=false}};
  const container={querySelector:()=>({querySelector:node,addEventListener:(key,handler)=>handles[key]=handler,querySelectorAll:()=>[],setAttribute(){},getBoundingClientRect:()=>({top:0})})};
  const request=async(action,q={})=>{
   if(action==='list')return structuredClone({items:projects.filter(p=>who==='admin'||p.owner===who),busy:projects.map(slot),mailReady:true,reviews,myAttachments});
@@ -60,7 +60,7 @@ async function setup(who='mentor',projects=structuredClone([history,physics]),{r
   ++p.rev;
   return {id:q.id};
  };
- await mountStudio(container,{profile:{id:who,role:who==='admin'?'admin':'mentor'},request,download:async(...args)=>downloads.push(args)});
+ await mountStudio(container,{search,profile:{id:who,role:who==='admin'?'admin':'mentor'},request,download:async(...args)=>downloads.push(args)});
  const get=k=>node('#dtk-'+k);
  const ui=()=>get('main').innerHTML;
  const click=dataset=>handles.click({target:{closest:()=>({type:'button',dataset})}});
@@ -81,7 +81,7 @@ async function setup(who='mentor',projects=structuredClone([history,physics]),{r
   dataset:{review},querySelector:sel=>sel==='textarea'?{value:text}:{files:file?[file]:[]}
  }});
  const pick=value=>handles.change({target:{id:'dtk-picker',value}});
- return {get,ui,click,choose,fill,submit,change,events,tile,picker,projects,dialog,answer,pick,downloads,attach,sendReview};
+ return {get,ui,click,choose,scrolls,fill,submit,change,events,tile,picker,projects,dialog,answer,pick,downloads,attach,sendReview};
 }
 test('proposer controls, reviewed documents and subject locks follow the saved version',async()=>{
 const a1=await setup();
@@ -393,4 +393,46 @@ test('peer upload confirmation names the destination, cancels safely and submits
  a.equal(w.events.length,2);
  a.deepEqual(w.events[1],{action:'peerFeedback',id:history.id,draft:2,rev:history.rev,text:'Annotated',file});
  a.match(w.ui(),/Feedback|feedback/);
+});
+
+test('a peer email opens only the approved workbook, including a blank questionnaire at index zero',async()=>{
+ const id='4f7ac375-00b7-4117-8840-2549adf64dce';
+ const review={...slot(physics),id,rev:1,status:'approved',topic:physics.topic,draft:0,due:Date.parse('2027-01-25T15:00:00Z'),sent:[]};
+ const search='?workbook=studio&review='+id;
+ const w=await setup('peer',[],{reviews:[review],search});
+ a.match(w.ui(),/Download Questionnaire/);
+ a.match(w.ui(),/Friday at 5 pm EST/);
+ a.match(w.ui(),/Only the owner/);
+ a.match(w.ui(),/data-review="/);
+ a.doesNotMatch(w.ui(),/Completed questionnaire|Submit answers|data-owner-confirm|Corrected final draft/);
+ a.deepEqual(w.scrolls,['#dtk-review-'+id]);
+ await w.click({project:id,peer:'draft'});
+ a.deepEqual(w.downloads,[[id,0,undefined]]);
+ await w.sendReview(id,'Could the owner clarify the units?');
+ a.deepEqual(w.events,[{action:'peerFeedback',id,draft:0,rev:1,text:'Could the owner clarify the units?',file:undefined}]);
+ a.match(w.ui(),/You · Questionnaire/);
+ a.match(w.ui(),/Add more feedback/);
+ await w.click({role:'mentor'});
+ await w.click({refresh:''});
+ a.doesNotMatch(w.ui(),/Download Questionnaire/);
+ a.equal(w.scrolls.length,1);
+ for(const status of ['pending','declined','removed']){
+   const blocked=await setup('peer',[],{reviews:[{...review,status}],search});
+   a.doesNotMatch(blocked.ui(),/Download Questionnaire|data-review=/);
+   a.equal(blocked.scrolls.length,0);
+ }
+ const closed=await setup('peer',[],{reviews:[{...review,draft:null,due:null}],search});
+ a.doesNotMatch(closed.ui(),/data-peer="draft"|data-review=/);
+});
+
+test('message history identifies a peer by display name and escapes it',async()=>{
+ const common={turn:1,kind:'Ready',status:'Sent',at:history.created};
+ const w=await setup('admin',[{...history,messages:[
+   {...common,key:'mail-owner'},
+   {...common,key:'mail-peer',recipient:'Meena <Reviewer>'}
+ ]}]);
+ await w.click({pane:'files'});
+ const panel=w.get('more').innerHTML;
+ a.match(panel,/Meena &lt;Reviewer&gt;/);
+ a.doesNotMatch(panel,/<Reviewer>|undefined/);
 });

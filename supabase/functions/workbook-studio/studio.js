@@ -34,8 +34,8 @@ function profileOK(p){
   return p?.role==="admin"||(p?.role==="mentor"&&!!p.approved_at);
 }
 // A peer never receives the owner's project object. Membership is per project,
-// and even an approved reviewer can download only its latest workbook draft.
-const latest=p=>p.turn>=3?Math.floor((p.turn-1)/2)*2:null;
+// only the open blank questionnaire or latest draft. Never expose the answers.
+const latest=p=>p.turn===1?0:p.turn>=3?Math.floor((p.turn-1)/2)*2:null;
 async function reviewData(db,me,projects){
   const admin=me.role==="admin";
   const own=projects.filter(p=>admin||p.owner===me.id).map(p=>p.id);
@@ -116,6 +116,8 @@ async function membership(db,me,p,q){
 }
 async function checkPeer(db,me,p){
   const m=await result(db.from("studio_reviewers").select("status").eq("project",p.id).eq("reviewer",me.id).maybeSingle());
+  // Keep the questionnaire hidden from mentors who never joined this review.
+  if(p.turn===1)check(m,"Workbook not found.",404);
   check(!p.done&&me.id!==p.owner&&m?.status==="approved","This draft is not available to your account.",403);
 }
 function filename(file){
@@ -168,12 +170,17 @@ async function list(db,me){
     }));
     check(files.length===p.turn,"A document just changed. Refresh to see the current task.",409);
     const hidden=removed.filter(r=>r.project===p.id).map(r=>r.key);
-    const mail=messages.filter(m=>m.project===p.id&&!hidden.includes(m.id)).map(m=>({
-      key:m.id,kind:m.kind,status:m.status,turn:m.turn,at:Date.parse(m.sent_at||m.created_at),
-      ...letter(p,m,files[m.turn-1]?.at?new Date(files[m.turn-1].at).toISOString():p.changed_at,mentor)
-    }));
+    const team=inbox(p);
+    const mail=messages.filter(m=>m.project===p.id&&!hidden.includes(m.id)).map(m=>{
+      const recipient=m.reviewer?(team.reviewers.find(r=>r.id===m.reviewer)?.name||"Peer reviewer"):mentor;
+      return {
+        key:m.id,kind:m.kind,status:m.status,turn:m.turn,at:Date.parse(m.sent_at||m.created_at),
+        ...(m.reviewer?{recipient}:{}),
+        ...letter(p,m,files[m.turn-1]?.at?new Date(files[m.turn-1].at).toISOString():p.changed_at,recipient)
+      };
+    });
     const {id,owner,title,i,weeks,topic,idea,target}=p;
-    return {id,owner,mentor,title,i,weeks,topic,idea,target,rev:p.rev??0,revisionNote:p.revision_note||"",created:Date.parse(p.created_at),files,...inbox(p),removed:hidden,messages:mail};
+    return {id,owner,mentor,title,i,weeks,topic,idea,target,rev:p.rev??0,revisionNote:p.revision_note||"",created:Date.parse(p.created_at),files,...team,removed:hidden,messages:mail};
   });
   return {items,busy,mailReady,reviews,myAttachments};
 }

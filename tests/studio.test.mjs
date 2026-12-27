@@ -798,3 +798,96 @@ test('a peer can remove their attachment after leaving, keeping text and other p
   assert.equal((await request('peer','list')).myAttachments.length,0);
   assert.equal(tables.studio_documents.length,3);
 });
+
+
+test('approved peers can comment on the blank questionnaire until the designer responds', async()=>{
+  const {request,start,users,tables}=setup(),id=await start();
+  const view=async()=>(await request('peer','list')).reviews.find(r=>r.id===id);
+  await request('peer','joinReview',{id});
+  await request('admin','submit',{id,n:0,text:'Blank questions'});
+  await request('peer','download',{id,index:0},403);
+  await request('mentor','reviewDecision',{id,status:'approved',reviewer:users.peer.id,revision:(await view()).revision});
+  const q=await view();
+  assert.equal(q.draft,0);
+  assert.equal(q.due,Date.parse(now)+proposal.target*7*86400000);
+  await request('peer','download',{id,index:0});
+  await request('peer','peerFeedback',{id,draft:0,text:'Please clarify the third question.'});
+  assert.equal(tables.studio_projects[0].turn,1);
+  await request('peer','submit',{id,n:1,text:'Spoofed answers'},404);
+  await request('mentor','submit',{id,n:1,text:'Private answers'});
+  assert.equal((await view()).draft,null);
+  await request('peer','download',{id,index:1},404);
+  await request('peer','download',{id,index:0},404);
+  await request('peer','peerFeedback',{id,draft:0,text:'Closed'},409);
+  assert.doesNotMatch(JSON.stringify(await view()),/Private answers/);
+});
+
+test('reviewer mail shares the actual deadline and never requests approval or private answers',()=>{
+  const p={...proposal,chapter:'Plant life',id:uuid()};
+  for(const [turn,document] of [[1,'questionnaire'],[3,'first draft'],[5,'second draft'],[7,'final draft'],[9,'corrected final draft']]){
+    for(const kind of ['Ready','Reminder']){
+      const peer=letter(p,{kind,turn,reviewer:uuid(),body:'Never forward this'},now,'Aditi Sharma');
+      const lead=letter(p,{kind,turn},now,'Owner');
+      assert.match(peer.body,/Hi Aditi,/);
+      assert.ok(peer.subject.includes(document));
+      assert.ok(peer.body.includes('?workbook=studio&review='+p.id));
+      assert.match(peer.body,/Peer reviews/);
+      assert.match(peer.body,/5 pm EST/);
+      assert.doesNotMatch(peer.body,/Never forward this|submit your completed|Approve the workbook/);
+      assert.ok(lead.body.includes(peer.body.match(/shared deadline is (.* IST)\./)[1]));
+      assert.ok(!lead.body.includes('&review='));
+    }
+  }
+});
+
+async function setupPeerRelay(t){
+  const fixture=setupRelay(t);
+  const {db,tables,request,start,users}=fixture;
+  const id=await start();
+  await request('peer','joinReview',{id});
+  const {revision}=(await request('peer','list')).reviews[0];
+  await request('mentor','reviewDecision',{id,reviewer:users.peer.id,status:'approved',revision});
+  await request('admin','submit',{id,n:0,text:'Private attachment'});
+  const original=db.auth.admin.getUserById, peer={email:'peer@example.invalid',email_confirmed_at:now};
+  db.auth.admin.getUserById=async key=>key===users.peer.id?ok({user:peer}):original(key);
+  // The actual view and trigger behavior are exercised in a rollback-only SQL test.
+  tables.studio_peer_tasks=[{project:id,turn:1,delivered_at:now,reviewer:users.peer.id}];
+  await db.from('studio_mail').insert({project:id,turn:1,kind:'Ready',reviewer:users.peer.id});
+  return {...fixture,id,peer,row:tables.studio_mail.at(-1)};
+}
+
+test('peer delivery and owner delivery use separate single-use tickets and personal notes remain private',async t=>{
+  const {db,ticket,calls,deliver,account,peer,request,id}=await setupPeerRelay(t);
+  await request('admin','message',{id,n:1,body:'Note for lead only',reviewer:'injected'});
+  await worker(db,ticket());
+  assert.equal(calls.length,3);
+  assert.equal(new Set(calls.map(c=>c.data.ticket)).size,3);
+  assert.equal(calls.filter(c=>c.response.to===account.email).length,2);
+  const msg=calls.find(c=>c.response.to===peer.email);
+  assert.ok(msg.response.body.includes('&review='+id));
+  assert.doesNotMatch(JSON.stringify(msg.response),/Note for lead only|Private attachment|mentor@example/);
+  assert.ok(!(await deliver(msg.data.ticket)).ok);
+  const inbox=(await request('admin','list')).items[0].messages;
+  assert.equal(inbox.filter(m=>m.recipient==='peer User').length,1);
+  assert.ok(!JSON.stringify(inbox).includes('@example.invalid'));
+});
+
+test('a peer callback rechecks the open task, verified recipient and queued notice kind',async t=>{
+  const {row,tables,deliver,peer,users}=await setupPeerRelay(t);
+  async function blocked(){
+    Object.assign(row,{status:'sending',relay_token:uuid(),last_attempt:new Date().toISOString()});
+    const res=await deliver(row.relay_token);
+    assert.equal(res.ok,false);
+    assert.doesNotMatch(await res.text(),/peer@example|Water in plants/);
+  }
+  const active=tables.studio_peer_tasks.pop();
+  await blocked();
+  tables.studio_peer_tasks.push({...active,delivered_at:'older version'});
+  await blocked();
+  tables.studio_peer_tasks[0]=active;
+  row.kind='Personal';row.body='Private';await blocked();
+  delete row.body;row.kind='Reminder';row.reviewer=users.mentor.id;await blocked();
+  row.reviewer=users.peer.id;peer.email_confirmed_at=null;await blocked();
+  peer.email_confirmed_at=now;users.peer.approved_at=null;await blocked();
+  users.peer.approved_at=now;tables.studio_projects[0].done=true;await blocked();
+});

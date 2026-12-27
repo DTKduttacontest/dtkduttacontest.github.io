@@ -479,6 +479,7 @@ function clearStudioRoute() {
   const url = new URL(window.location.href);
   if (url.searchParams.get("workbook") === "studio") {
     url.searchParams.delete("workbook");
+    url.searchParams.delete("review");
     window.history.replaceState(window.history.state, "", url);
   }
 }
@@ -503,7 +504,7 @@ async function openWorkbookStudio() {
   document.querySelector("#sign-out").addEventListener("click", signOut);
   try {
     const [{ mountStudio }, { studioClient }] = await Promise.all([
-      import("./workbook-studio.js?v=studio-desk-1"),
+      import("./workbook-studio.js?v=peer-mail-1"),
       import("./workbook-client.js?v=studio-desk-1"),
       loadStudioStyles(),
     ]);

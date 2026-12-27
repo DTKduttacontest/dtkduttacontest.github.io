@@ -2,7 +2,7 @@ import {books, breaks, day, num, date, first, last, workbookSlot} from "./workbo
 
 // The portal supplies the signed-in profile, authenticated requests and private downloads.
 // All authorisation and transitions are rechecked on the server.
-export async function mountStudio(container, {profile, request, download}) {
+export async function mountStudio(container, {profile, request, download, search=globalThis.location?.search}) {
  if (!profile || !["mentor","admin"].includes(profile.role)) throw new Error("Mentor access is required.");
  const admin=profile.role==="admin";
  container.innerHTML=`<div id="dtk-class-eight">
@@ -271,10 +271,12 @@ function phase(x,n=x.files.length){
  return {id,n,owner,heading,label,submit,wait,since,step:Math.min(4,1+Math.floor(n/2))};
 }
 let pane="task";
-let browsing=false,reviews=[],reviewFocus=null,myAttachments=[];
+let browsing=false,reviews=[],myAttachments=[];
+const reviewLink=new URLSearchParams(search);
+const canReview=r=>r?.status==="approved"&&Number.isInteger(r.draft)&&r.draft>=0&&r.draft%2===0;
 const notesInProgress=new Map();
 const reviewKey=r=>[r.id,r.rev,r.draft].join(":");
-const draftName=n=>n===2?"Draft 1":n===4?"Draft 2":n===6?"Final draft":"Corrected final draft "+((n-6)/2);
+const draftName=n=>n===0?"Questionnaire":n===2?"Draft 1":n===4?"Draft 2":n===6?"Final draft":"Corrected final draft "+((n-6)/2);
 const daysAllowed=(n,weeks)=>n===1?weeks*7:n===3?7:n===5?4:2;
 const dueAt=(x,n)=>x.files[n-1].at+daysAllowed(n,x.target)*day;
 function dueLabel(at){
@@ -386,13 +388,15 @@ function reviewBrowser(){
    let body='<div class="dtk-between"><div><h2>'+title+'</h2><p class="dtk-caption">Students · '+span(num(r.starts),num(r.ends))+'</p></div><div class="dtk-control">'+action+'</div></div>';
    if(has){
     body+='<h3 class="dtk-peer-topic">'+escape(r.topic)+'</h3>';
-    if(r.draft===null)body+='<p class="dtk-copy">'+(r.withdrawnDraft?'The draft was withdrawn.':'Approved.')+' A draft will appear here when it is ready.</p>';
+    if(!canReview(r))body+='<p class="dtk-copy">'+(r.withdrawnDraft?'The draft was withdrawn.':'Approved.')+' The next document will appear here when it is ready.</p>';
     else {
       const sent=r.sent?.some(n=>n.draft===r.draft&&!n.withdrawnDraft);
       const key=reviewKey(r);
       const saved=notesInProgress.get(key)||{};
       body+='<div class="dtk-between dtk-peer-current">'+button("draft","↓ Download "+draftName(r.draft),"dtk-quiet")+
        (r.due?dueLabel(r.due):'<span>The owner has responded. You can still add feedback until the next draft.</span>')+'</div>'+
+       (r.draft===0?'<p class="dtk-copy">Comment on the questions or suggest changes. Only the owner submits the answers.</p>':'')+
+       (sent&&r.due&&mailReady?'<p class="dtk-note">Feedback received. Reminders for this document have stopped.</p>':'')+
        '<form data-review="'+id+'" class="dtk-peer-form"><label class="dtk-question" for="peer-'+id+'">'+(sent?'Add more feedback':'Your feedback')+'</label>'+
        '<textarea id="peer-'+id+'" class="dtk-input" rows="4" maxlength="20000" placeholder="Mention the page and explain your suggestion.">'+escape(saved.text||"")+'</textarea>'+
        '<label class="dtk-caption" for="attach-'+id+'">Or attach a marked-up document, up to 15 MB.</label>'+
@@ -402,9 +406,10 @@ function reviewBrowser(){
     }
     if(r.sent?.length)body+='<details><summary>Your previous feedback ('+r.sent.length+')</summary>'+r.sent.map(n=>noteCard(r,n)).join("")+'</details>';
    }
-   return '<article class="dtk-peer-row">'+body+'</article>';
+   return '<article class="dtk-peer-row" id="dtk-review-'+id+'" tabindex="-1">'+body+'</article>';
  });
- return reviewUploads()+'<p class="dtk-copy">Choose another mentor’s workbook. The owner approves requests and keeps final approval. You can review the latest draft once your request is approved.</p>'+
+ return reviewUploads()+'<p class="dtk-copy">The owner approves review requests and makes the final decision. Once approved, you can review the blank questionnaire and each new draft.</p>'+
+  (mailReady?'<p class="dtk-note">We’ll email you when a document is ready. Reminders go out every Friday at 5 pm EST until you send feedback or the owner responds.</p>':'')+
   (cards.join("")||'<h2>No other workbooks are open for review yet.</h2>');
 }
 async function peerDownload(id,draft,note){
@@ -415,7 +420,7 @@ async function peerDownload(id,draft,note){
 }
 function reviewDraft(form){
  const r=reviews.find(row=>row.id===form.dataset.review);
- if(!r||r.status!=="approved"||r.draft===null)return;
+ if(!canReview(r))return;
  const key=reviewKey(r);
  const state=notesInProgress.get(key)||{};
  state.text=form.querySelector("textarea").value;
@@ -568,7 +573,7 @@ function messagesPanel(x,p){
  const list=items.map(e=>{
   const message={subject:e.subject||"Workbook message",body:e.body||""};
   const name=e.kind==="Ready"?"New task":e.kind==="Personal"?"Personal message":"Friday reminder";
-  return '<div class="dtk-correspondence"><details '+(pending?.key===e.key?'open':'')+'><summary>'+name+' · '+escape(x.files[e.turn-1]?.label||"Workbook")+" · "+escape(e.status||"")+' · '+stamp(e.at)+' IST</summary>'+emailText(message)+deleteControl(x,e.key,"Delete message")+'</details></div>';
+  return '<div class="dtk-correspondence"><details '+(pending?.key===e.key?'open':'')+'><summary>'+name+(e.recipient?' · To '+escape(e.recipient):'')+' · '+escape(x.files[e.turn-1]?.label||"Workbook")+" · "+escape(e.status||"")+' · '+stamp(e.at)+' IST</summary>'+emailText(message)+deleteControl(x,e.key,"Delete message")+'</details></div>';
  }).join("");
  const waiting=p.owner==="mentor";
  const controls=waiting&&mailReady?'<details><summary>Next reminder · '+fridayLabel(fridayAfter(clock()))+'</summary>'+emailText(letter(x,p.n,"Reminder"))+'</details><details><summary>Write a personal reminder</summary><form class="dtk-message" id="dtk-mail"><label class="dtk-question" for="dtk-personal">Message to '+escape(x.mentor)+'</label><p class="dtk-caption">We’ll add the greeting, task details and portal link.</p><textarea id="dtk-personal" maxlength="5000" rows="8" class="dtk-input" required>'+escape(x.personal||"Could you send your "+(p.id===1?"completed questionnaire":p.id===7?"final review":"review of draft "+(p.id===3?1:2))+"? Let me know if you need any help.")+'</textarea><div class="dtk-actions"><button class="dtk-quiet" type="submit">Send reminder</button></div></form></details>':waiting?'<p class="dtk-small">Reminders are paused until email is connected.</p>':'<p class="dtk-small">No reminders are scheduled.</p>';
@@ -833,8 +838,16 @@ async function refresh(){
  inform();
  busy(true,"Loading workbooks…");
  try{
+  const target=!loaded&&reviewLink.get("workbook")==="studio"?reviewLink.get("review"):null;
   await fetchEntries(id);
+  const linked=target&&reviews.find(r=>r.id===target&&r.status==="approved");
+  if(linked)browsing=true;
   render();
+  if(linked){
+   const card=$("review-"+linked.id);
+   card?.focus({preventScroll:true});
+   card?.scrollIntoView?.({block:"start"});
+  }
  }catch(err){
   inform(errorText(err),true);
   if(!loaded)stage.innerHTML='<h2>Workbooks unavailable</h2><p class="dtk-copy">Select Refresh to try again.</p>';
@@ -977,7 +990,7 @@ root.addEventListener("click",e=>{
  if("peer" in d&&browsing){
    const r=reviews.find(v=>v.id===d.project);
    if(!r)return;
-   if(d.peer==="draft")return r.draft===null?undefined:peerDownload(r.id,r.draft);
+   if(d.peer==="draft")return canReview(r)?peerDownload(r.id,r.draft):undefined;
    if(d.peer==="clearFile"){
      const doc=reviewDraft(button.closest("form"));
      if(doc)delete doc.state.file;

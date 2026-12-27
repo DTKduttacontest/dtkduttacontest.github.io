@@ -1,4 +1,5 @@
-// Mail goes only to the verified Auth address of the current proposal owner.
+// Resolve verified addresses on the server. Each reviewer gets a separate
+// delivery, with no other reviewer addresses or personal messages attached.
 // Never accept a recipient, subject, or action URL from a browser.
 const env = name => Deno.env.get(name);
 const portal = "https://dtkduttacontest.github.io/portal/?workbook=studio";
@@ -11,7 +12,28 @@ export function reviewDue(turn,sentAt,weeks) {
   return Date.parse(sentAt)+days*86400000;
 }
 
+function peerLetter(p,row,sentAt,name) {
+  const n=row.turn;
+  const doc=n===1?"questionnaire":n===3?"first draft":n===5?"second draft":n===7?"final draft":"corrected final draft";
+  const due=date.format(new Date(reviewDue(n,sentAt,p.target)))+" IST";
+  const ready=row.kind==="Ready";
+  const subject="Class 8 "+p.title+" • "+(ready?doc+" ready for peer review":"peer review reminder for the "+doc);
+  const lead=ready?"The "+doc+" is ready for your feedback.":"We’re waiting for your feedback on the "+doc+".";
+  const instructions=n===1
+    ?"Please flag any questions that need clarification or anything the workbook should cover. The lead mentor will fill in the questionnaire."
+    :n>=7?"Please flag any remaining corrections. The lead mentor will make the final decision."
+    :"Please tell us what works, where students may get stuck and what could be clearer.";
+  const body=["Hi "+name.trim().split(/\s+/)[0]+",","",lead,
+    p.chapter+" · “"+p.topic+"”","",instructions,"The shared deadline is "+due+".",
+    "Add a comment or attach an annotated copy under Peer reviews.",
+    portal+"&review="+encodeURIComponent(p.id),"",
+    "Friday reminders go out at 5 pm EST. They stop when you give feedback on this version, the lead mentor responds or you leave the review.",
+    "","Thank you,","D.T.K. Dutta Contest"].join(line);
+  return {subject,body};
+}
+
 export function letter(p, row, sentAt, name) {
+  if(row.reviewer)return peerLetter(p,row,sentAt,name);
   const n = row.turn;
   const task = n===1 ? "completed questionnaire" : n===3 ? "first review" : n===5 ? "second review" : "final review";
   const doc = n===1 ? "questionnaire" : n===3 ? "first draft" : n===5 ? "second draft" : "final draft";
@@ -82,8 +104,13 @@ async function activeLetter(db,row){
   const {data:p,error}=await db.from("studio_projects").select("*").eq("id",row.project).maybeSingle();
   if(error)throw error;
   if(!p||p.done||p.turn!==row.turn){return null;}
-  const {data:profile,error:pe}=await db.from("profiles").select("display_name,role,approved_at").eq("id",p.owner).single();
-  const {data:account,error:ae}=await db.auth.admin.getUserById(p.owner);
+  const recipient=row.reviewer??p.owner;
+  const peer=row.reviewer!=null;
+  if(peer&&(recipient===p.owner||!["Ready","Reminder"].includes(row.kind)||row.body!=null))return null;
+  const [{data:profile,error:pe},{data:account,error:ae}]=await Promise.all([
+    db.from("profiles").select("display_name,role,approved_at").eq("id",recipient).single(),
+    db.auth.admin.getUserById(recipient)
+  ]);
   if(pe||ae)throw new Error("Recipient check failed.");
   const email=account.user?.email;
   if(!account.user?.email_confirmed_at||!email||/[\r\n,;<>]/.test(email)||
@@ -91,9 +118,18 @@ async function activeLetter(db,row){
     return null;
   }
   const msg=letter(p,row,p.changed_at,profile.display_name);
-  const {data:active,error:check}=await db.from("studio_projects").select("id").eq("id",p.id).eq("turn",row.turn).eq("done",false).maybeSingle();
-  if(check)throw check;
-  if(!active){return null;}
+  // Called once by the worker and again when the relay consumes its ticket.
+  // This view joins the current document, membership and outstanding feedback.
+  const eligible=peer
+    ? db.from("studio_peer_tasks").select("project").eq("project",p.id).eq("turn",row.turn)
+        .eq("reviewer",recipient).eq("delivered_at",p.changed_at)
+    : db.from("studio_projects").select("id").eq("id",p.id).eq("turn",row.turn).eq("done",false);
+  const [task,claim]=await Promise.all([
+    eligible.maybeSingle(),
+    db.from("studio_mail").select("id").eq("id",row.id).eq("status","sending").maybeSingle()
+  ]);
+  if(task.error||claim.error)throw new Error("Delivery check failed.");
+  if(!task.data||!claim.data)return null;
   return {to:email,...msg};
 }
 

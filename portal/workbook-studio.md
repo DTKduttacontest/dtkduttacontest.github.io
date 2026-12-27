@@ -32,17 +32,21 @@ Schedule shows the dates in Indian Standard Time. Allow the chosen 1–4 weeks f
 
 ## Peer reviews
 
-Approved mentors can open Peer reviews and select Join review for another active workbook. The directory shows the subject, chapter and student dates. The owner handles requests under My workbooks → Peer reviews. Approval lets the reviewer see the topic and download the latest draft, including later revisions until they leave, lose access or the workbook is approved.
+Approved mentors can open Peer reviews and select Join review for another active workbook. The directory shows the subject, chapter and student dates. The owner handles requests under My workbooks → Peer reviews. Approved reviewers see the topic. They can comment on the blank questionnaire while the owner is filling it out, then review the latest draft and revisions. The owner’s completed answers and personal messages stay private.
 
-Reviewers share the owner’s deadline. They can send written feedback or attach a marked-up document while that draft is current. Feedback is visible to its author, the workbook owner and the super mentor. A peer cannot advance the workflow or give final approval. Peer requests and decisions appear in the portal. Only the owner's official tasks trigger email.
+Reviewers share the owner’s deadline. They can send written feedback or attach a marked-up document. Feedback is visible to its author, the workbook owner and the super mentor. Only the owner can submit answers and official reviews or approve the workbook.
+
+Each approved reviewer gets a separate email when the super mentor releases a questionnaire, draft, final draft or correction. If they join during an open task, they receive its notice on approval. The link opens their Peer reviews section for that workbook. Friday reminders stop separately for each reviewer when they give feedback on the current version. The owner’s response closes reminders for the whole team. Leaving the review or losing access stops that reviewer’s notifications.
 
 Deleting a prompt or message hides its portal copy. Deleting the entire project also releases dates, cancels pending mail and queues the private documents for removal. It cannot recall email already sent.
 
 ## Backend
 
+When upgrading an existing installation, deploy the reviewer-aware workbook-studio worker before applying studio_peer_notifications. Older workers assume every queue entry goes to the lead designer.
+
 Apply the studio migrations in order, including studio_peer_reviews, studio_proposal_changes and uploader_file_controls. Deploy delete-portal-upload and get-drive-pdf with gateway JWT verification enabled. Deploy supabase/functions/workbook-studio with gateway JWT verification disabled for this function only. It validates portal JWTs using Auth and checks roles and ownership against profiles. The internal worker uses one-time database tickets. Direct browser access to tables and files is disabled.
 
-Ready messages are queued on handoff. The reminder job runs at 22:00 UTC on Fridays, fixed 5 pm EST throughout the year. It checks for an open mentor task. A five-minute worker retries outstanding deliveries. Responses cancel pending mail for that task. The destination always comes from the approved owner's verified account.
+Ready messages are queued on handoff. The reminder job runs at 22:00 UTC on Fridays, fixed 5 pm EST throughout the year. It checks for an open mentor task. A five-minute worker retries outstanding deliveries. Responses cancel pending mail for that task. Each recipient’s address comes from their own verified account. The worker and single-use callback recheck outstanding reviews against studio_peer_tasks. The super mentor’s private notes go only to the lead designer.
 
 The dedicated workbook-mail Apps Script runs as the contest account. Set its /exec address in the private studio_relay configuration after deploying the script. Only a server-issued delivery ticket is accepted. The script claims it once within 90 seconds using the fixed studio endpoint. The portal verifies the task and recipient again before returning a letter. A provider check asks for quota only. No mail is sent by this check.
 
