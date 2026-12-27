@@ -106,6 +106,14 @@ tests in `tests/*.test.mjs`, after changes to staff access.
    relay; ordinary student verification emails are sent through Supabase's
    configured SMTP.
 
+## Open participation and abuse prevention
+
+Select **Student** and choose **Independent participant** under School to register without a class or section. The account uses the same student permissions. The server keeps both fields null. Independent PDFs use the folder layout `Subject / Independent participant / Student name--short-ID`. Staff still review all submissions after approval and two-step sign-in.
+
+Apply the open participation migration, then deploy complete-profile, start-submission-upload, finish-submission-upload and any installed portal-upload-drain worker with the matching shared modules before publishing the signup page. Enable **Authentication → Auth Hooks → Before User Created** with the Postgres function `public.portal_before_signup`. It checks the registration fields before email goes out and grants no role. The website field is a trap for simple form bots. These checks complement Auth's email and network limits. They do not prove a visitor is human.
+
+The limits apply separately to each student, including independent participants. Allow three active slots, six starts per ten minutes, three submissions per workbook per hour, and 12 PDFs or 100 MB per rolling day. Finished uploads count even if removed. An unfinished reservation expires after two hours. Retrying the same staged file uses its existing row. A full global queue may retry automatically. An individual quota returns an explanation. Student comments are limited to five per minute, with a two-minute pause for identical feedback on one submission.
+
 ## First use
 
 1. Add the three public Supabase values to `portal/portal-config.js` and

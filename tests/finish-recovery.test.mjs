@@ -5,6 +5,12 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {stripTypeScriptTypes} from "node:module";
 
+const {studentFolders} = Function(stripTypeScriptTypes(
+  readFileSync(new URL("../supabase/functions/_shared/portal.ts", import.meta.url), "utf8")
+    .replace(/^import .*$/gm, "").replace(/^export /gm, "")
+) + "\nreturn {studentFolders}")();
+
+
 const ok = data => ({data, error:null});
 const uid = () => crypto.randomUUID();
 const stamp = "2026-12-27T12:00:00Z";
@@ -28,7 +34,7 @@ function setup(kind, {completed = false, archived = false, own = true} = {}) {
   const owner = student ? "student_id" : "uploaded_by";
   const field = student ? "submission_id" : "workbook_version_id";
   const profile = {id:uid(), role:student ? "student" : "mentor", approved_at:stamp,
-    school:"Test School", class_level:8, section:"A", drive_folder_slug:"student"};
+    school:"Don Bosco Bhagalpur", class_level:8, section:"A", drive_folder_slug:"student"};
   const row = {id:uid(), [owner]:own ? profile.id : uid(), subject_slug:"history",
     original_filename:"test.pdf", byte_size:bytes.length, created_at:stamp,
     staging_path:completed ? null : path, drive_file_id:completed ? driveId : null,
@@ -95,7 +101,7 @@ function setup(kind, {completed = false, archived = false, own = true} = {}) {
     requirePortalUser:async () => ({admin,profile}),
     requireStudent:p => assert.equal(p.role,"student"),
     requireStaff:p => assert.equal(p.role,"mentor"),
-    SUBJECT_LABELS:{history:"History"}, cleanFilename:name => name, isoStamp:() => stamp,
+    studentFolders, SUBJECT_LABELS:{history:"History"}, cleanFilename:name => name, isoStamp:() => stamp,
     readAndValidateStagingPdf:async (_,key,size) => {
       calls.push("read-stage");
       assert.equal(key,path);

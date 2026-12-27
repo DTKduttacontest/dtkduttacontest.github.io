@@ -22,6 +22,7 @@ function setup() {
         from(table) { return {
           select(fields) { assert.notEqual(fields, "*"); return this; },
           eq(key, id) { state.rows.push([table, key, id]); return this; },
+          // Return the fixture even when it doesn't satisfy the filters to exercise the second check.
           async maybeSingle() { return { data: state.row, error: state.error }; },
         }; },
       } };
@@ -73,7 +74,9 @@ test("full PDF stays private, works with Unicode filenames and never exposes ser
   assert.match(res.headers.get("Cache-Control"), /private, no-store/);
   assert.match(res.headers.get("Content-Disposition"), /filename\*=UTF-8''%E0/);
   assert.equal(await res.text(), content);
-  assert.deepEqual(state.rows, [["workbook_versions", "id", "book1"]]);
+  assert.deepEqual(state.rows, [
+    ["workbook_versions", "id", "book1"], ["workbook_versions", "is_current", true],
+  ]);
   assert.equal(state.calls[0][1].Authorization, "Bearer service1");
   assert.doesNotMatch(JSON.stringify([...res.headers]), /service1|user-token/);
 });
@@ -89,7 +92,9 @@ test("range probes return only the authorized bytes, including suffix and open-e
     assert.equal(res.headers.get("Content-Length"), String(end - start + 1));
     assert.equal(await res.text(), content.slice(start, end + 1));
     assert.equal(state.calls.at(-1)[1].Range, "bytes=" + start + "-" + end);
-    assert.deepEqual(state.rows.at(-1), ["submissions", "id", "paper1"]);
+    assert.deepEqual(state.rows.slice(-2), [
+      ["submissions", "id", "paper1"], ["submissions", "student_id", state.profile.id],
+    ]);
   }
   assert.equal(state.tokens, 1);
   assert.equal(state.auth, 6);
@@ -106,21 +111,41 @@ test("invalid, multi-part and unsatisfiable ranges are rejected before fetching"
   assert.equal(state.calls.length, 0);
 });
 
+test("missing, unowned and noncurrent student files return the same result without calling Drive", async () => {
+  const { state, get } = setup();
+  state.row.student_id = "another-student";
+  state.row.is_current = false;
+  const other = await get(null, submission);
+  const old = await get("bytes=0-2", book);
+  state.row = null;
+  const missing = await get(null, submission);
+  const expected = await missing.text();
+  assert.equal(missing.status, 404);
+  for (const res of [other, old]) {
+    assert.equal(res.status, missing.status);
+    assert.equal(await res.text(), expected);
+  }
+  assert.equal(state.tokens, 0);
+  assert.equal(state.calls.length, 0);
+});
+
 test("recheck authorization on every request, even in an already warm worker", async () => {
   const { state, get } = setup();
   assert.equal((await get("bytes=0-1")).status, 206);
   assert.equal((await get(null, book, "GET", false)).status, 401);
   state.row.is_current = false;
-  assert.equal((await get("bytes=2-3")).status, 403);
+  assert.equal((await get("bytes=2-3")).status, 404);
   state.row.student_id = "someone-else";
-  assert.equal((await get(null, submission)).status, 403);
+  assert.equal((await get(null, submission)).status, 404);
   state.profile.role = "mentor_pending";
   assert.equal((await get(null, submission)).status, 403);
   assert.equal(state.calls.length, 1);
+  state.rows.length = 0;
   state.profile.role = "mentor";
   assert.equal((await get(null, submission)).status, 200);
   state.profile.role = "admin";
   assert.equal((await get("bytes=1-")).status, 206);
+  assert.deepEqual(state.rows, [["submissions", "id", "paper1"], ["workbook_versions", "id", "book1"]]);
   state.row.drive_file_id = null;
   assert.equal((await get()).status, 404);
   state.row = null;

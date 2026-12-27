@@ -1,5 +1,5 @@
 import { error, json, optionsResponse, requestJson } from "../_shared/http.ts";
-import { cleanFilename, isoStamp, requirePortalUser, requireStudent, SUBJECT_LABELS } from "../_shared/portal.ts";
+import { cleanFilename, isoStamp, requirePortalUser, requireStudent, studentFolders, SUBJECT_LABELS } from "../_shared/portal.ts";
 import { createPdfFile, deleteDriveFile, getDriveRootId, getOrCreateFolderPath, googleAccessToken, readAndValidateStagingPdf, uploadPdfContent, verifyPdfFile } from "../_shared/drive.ts";
 
 Deno.serve(async (request) => {
@@ -20,7 +20,7 @@ Deno.serve(async (request) => {
     if (submission.status !== "uploading" && submission.drive_file_id && submission.submitted_at) {
       return json({ submitted: true, already_saved: true });
     }
-    if (submission.status !== "uploading" || !submission.staging_path || !profile.school || !profile.class_level || !profile.section || !profile.drive_folder_slug) return error("This upload session is not valid.", 409);
+    if (submission.status !== "uploading" || !submission.staging_path || !profile.drive_folder_slug) return error("This upload session is not valid.", 409);
 
     const bytes = await readAndValidateStagingPdf(admin, submission.staging_path, submission.byte_size);
     const token = await googleAccessToken();
@@ -30,7 +30,7 @@ Deno.serve(async (request) => {
     if (!driveFileId || !driveFolderId) {
       const submissionsRootId = await getDriveRootId(admin, "google_drive_submissions_root_id");
       driveFolderId = await getOrCreateFolderPath(token, submissionsRootId, [
-        SUBJECT_LABELS[submission.subject_slug], submission.school, `Class ${submission.class_level}`, submission.section, profile.drive_folder_slug,
+        SUBJECT_LABELS[submission.subject_slug], ...studentFolders(submission), profile.drive_folder_slug,
       ]);
       const driveName = String(submission.drive_path || `${isoStamp()}__${cleanFilename(submission.original_filename)}`).split("/").pop() || `${isoStamp()}__${cleanFilename(submission.original_filename)}`;
       const driveFile = await createPdfFile(token, driveFolderId, driveName);

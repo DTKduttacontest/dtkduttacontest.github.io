@@ -120,20 +120,25 @@ export function createPdfHandler({ requirePortalUser, googleAccessToken, corsHea
 
     const { profile, admin } = account;
     if (!["student", "mentor", "admin"].includes(profile.role)) return fail(403, "You cannot open this PDF.");
+    const student = profile.role === "student";
     const fields = "drive_file_id,original_filename,byte_size," + (submission ? "student_id" : "is_current");
     let row;
     try {
-      const { data, error } = await bounded(admin.from(submission ? "submissions" : "workbook_versions")
-        .select(fields).eq("id", submission || workbook).maybeSingle(), 12000);
+      // The service client bypasses row policies. Limit its lookup before reading file metadata.
+      let lookup = admin.from(submission ? "submissions" : "workbook_versions")
+        .select(fields).eq("id", submission || workbook);
+      if (student) {
+        lookup = submission ? lookup.eq("student_id", profile.id) : lookup.eq("is_current", true);
+      }
+      const { data, error } = await bounded(lookup.maybeSingle(), 12000);
       if (error) return fail(503, "The PDF record could not be checked. Please retry.");
       row = data;
     } catch {
       return fail(503, "The PDF record could not be checked. Please retry.");
     }
-    if (!row) return fail(404, "That PDF was not found.");
-    if (profile.role === "student") {
-      if (submission && row.student_id !== profile.id) return fail(403, "You may only open your own submitted PDF.");
-      if (workbook && !row.is_current) return fail(403, "Students may only open the current workbook.");
+    // Recheck before contacting Drive, without revealing whether another user's PDF exists.
+    if (!row || (student && (submission ? row.student_id !== profile.id : row.is_current !== true))) {
+      return fail(404, "That PDF was not found.");
     }
     if (!row.drive_file_id) return fail(404, "This PDF has been withdrawn.");
     const size = Number(row.byte_size);

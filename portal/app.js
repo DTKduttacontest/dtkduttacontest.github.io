@@ -5,6 +5,7 @@ import { PORTAL_CONFIG } from "./portal-config.js";
 import { hasPdf, mountUploadControls } from "./upload-controls.js?v=pdf-1";
 import { showPortalPdf, closePortalPdf } from "./pdf-reader.js?v=pdf-1";
 
+const INDEPENDENT = "Independent participant";
 const SCHOOLS = [
   "St. Joseph's Bhagalpur",
   "Mt. Carmel Bhagalpur",
@@ -12,6 +13,7 @@ const SCHOOLS = [
   "St. Teresa's Bypass",
   "St. Paul's Bhagalpur",
   "Don Bosco Bhagalpur",
+  INDEPENDENT,
 ];
 
 const SECTIONS = ["A", "B", "C", "D", "E", "F", "G", "H"];
@@ -152,6 +154,10 @@ function emptyState(title, body) {
   return `<div class="portal-empty-viewer"><div><strong>${escapeHtml(title)}</strong><br><span>${escapeHtml(body)}</span></div></div>`;
 }
 
+function studentAffiliation({ school, class_level, section }) {
+  return school === INDEPENDENT ? INDEPENDENT : `${school} · Class ${class_level} · ${section}`;
+}
+
 function schoolOptions(selected = "") {
   return [`<option value="">Choose a school</option>`, ...SCHOOLS.map((school) => `<option value="${escapeHtml(school)}" ${school === selected ? "selected" : ""}>${escapeHtml(school)}</option>`)].join("");
 }
@@ -177,7 +183,7 @@ function renderLanding(message = "", type = "", registrationDefaults = {}) {
         <h1>Learn, submit, and receive thoughtful feedback.</h1>
         <p class="portal-lede">Use one account to open the current workbook for each subject, submit a scanned PDF, and read mentor feedback in the same place.</p>
         <ol class="portal-landing-points">
-          <li><span class="portal-point-number">1</span><strong>Make your profile</strong><span>Choose your school, Class 8 or 9, and a fixed section from A–H.</span></li>
+          <li><span class="portal-point-number">1</span><strong>Make your profile</strong><span>Join with your school or take part independently.</span></li>
           <li><span class="portal-point-number">2</span><strong>Work subject by subject</strong><span>Open the newest workbook PDF and submit only your completed PDF scan.</span></li>
           <li><span class="portal-point-number">3</span><strong>Keep the conversation together</strong><span>Mentors can review submissions and leave feedback under the right piece of work.</span></li>
         </ol>
@@ -225,6 +231,9 @@ function signInForm() {
 function signUpForm(defaults = {}) {
   return `
     <form id="sign-up-form" class="portal-form" novalidate>
+      <label aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden">Leave this blank
+        <input id="signup-website" tabindex="-1" name="website" type="text" autocomplete="off" />
+      </label>
       <div class="portal-form-grid">
         <fieldset class="portal-account-type portal-span-two">
           <legend>Account type <span class="portal-required">*</span></legend>
@@ -236,7 +245,11 @@ function signUpForm(defaults = {}) {
         <div class="portal-field portal-span-two"><label for="full-name">Full name <span class="portal-required">*</span></label><input id="full-name" name="displayName" maxlength="90" value="${escapeHtml(defaults.displayName || "")}" autocomplete="name" required /></div>
         <div class="portal-field portal-span-two"><label for="sign-up-email">Email address <span class="portal-required">*</span></label><input id="sign-up-email" name="email" type="email" value="${escapeHtml(defaults.email || "")}" autocomplete="email" required /></div>
         <div class="portal-field portal-span-two"><label for="sign-up-password">Password <span class="portal-required">*</span></label><input id="sign-up-password" name="password" type="password" minlength="10" autocomplete="new-password" required /></div>
-        <div class="portal-field portal-span-two" data-student-field><label for="school">School <span class="portal-required">*</span></label><select id="school" name="school">${schoolOptions(defaults.school)}</select></div>
+        <div class="portal-field portal-span-two" data-student-field>
+          <label for="school">School <span class="portal-required">*</span></label>
+          <select id="school" name="school" aria-describedby="school-help">${schoolOptions(defaults.school)}</select>
+          <span id="school-help" class="portal-form-help">Joining on your own? Choose “${INDEPENDENT}” to skip class and section.</span>
+        </div>
         <div class="portal-field" data-student-field><label for="class-level">Class <span class="portal-required">*</span></label><select id="class-level" name="classLevel"><option value="">Choose class</option><option value="8" ${defaults.classLevel === "8" ? "selected" : ""}>Class 8</option><option value="9" ${defaults.classLevel === "9" ? "selected" : ""}>Class 9</option></select></div>
         <div class="portal-field" data-student-field><label for="section">Section <span class="portal-required">*</span></label><select id="section" name="section">${sectionOptions(defaults.section)}</select></div>
       </div>
@@ -456,14 +469,30 @@ function renderChooseNewPassword(message = "", type = "") {
   });
 }
 
+function registrationProfile(registration) {
+  const school = registration.requestedRole === "student" ? registration.school : null;
+  const withClass = school && school !== INDEPENDENT;
+  return {
+    display_name: registration.displayName,
+    school,
+    class_level: withClass ? Number(registration.classLevel) : null,
+    section: withClass ? registration.section : null,
+    requested_role: registration.requestedRole,
+  };
+}
+
 function bindSignUp() {
   syncRegistrationFields();
+  document.querySelector("#school").addEventListener("change", syncRegistrationFields);
   document.querySelectorAll('input[name="role"]').forEach((input) => input.addEventListener("change", syncRegistrationFields));
   const form = document.querySelector("#sign-up-form");
   const message = document.querySelector("#sign-up-message");
   bindEmailForm(form, document.querySelector("#sign-up-email"), message, "signup", async (email, pause) => {
     const values = new FormData(form);
     const password = String(values.get("password") || "");
+    if (String(values.get("website") || "").trim()) {
+      return setMessage(message, "Please leave the website field empty. If it was autofilled, try again without autofill.", "error");
+    }
     const registration = {
       displayName: String(values.get("displayName") || "").trim(),
       email,
@@ -472,19 +501,16 @@ function bindSignUp() {
       section: String(values.get("section") || ""),
       requestedRole: String(values.get("role") || "student"),
     };
+    if (/https?:\/\/|www\.|[\u0000-\u001f\u007f]/i.test(registration.displayName)) {
+      return setMessage(message, "Enter your name without links.", "error");
+    }
     const validationError = validateRegistration({ ...registration, password });
     if (validationError) return setMessage(message, validationError, "error");
     const { data, error } = await supabase.auth.signUp({
       email, password,
       options: {
         emailRedirectTo: emailRedirect(),
-        data: {
-          display_name: registration.displayName,
-          school: registration.requestedRole === "student" ? registration.school : null,
-          class_level: registration.requestedRole === "student" ? Number(registration.classLevel) : null,
-          section: registration.requestedRole === "student" ? registration.section : null,
-          requested_role: registration.requestedRole,
-        },
+        data: registrationProfile(registration),
       },
     });
     if (error) throw error;
@@ -500,7 +526,8 @@ function validateRegistration(registration) {
   if (registration.password.length < 10) return "Choose a password with at least 10 characters.";
   if (!["student", "mentor"].includes(registration.requestedRole)) return "Choose Student or Mentor.";
   if (registration.requestedRole === "student") {
-    if (!SCHOOLS.includes(registration.school)) return "Choose one of the listed schools.";
+    if (!SCHOOLS.includes(registration.school)) return "Choose your school or select “Independent participant”.";
+    if (registration.school === INDEPENDENT) return "";
     if (!['8', '9'].includes(registration.classLevel)) return "Choose Class 8 or Class 9.";
     if (!SECTIONS.includes(registration.section)) return "Choose a section from A through H.";
   }
@@ -509,13 +536,14 @@ function validateRegistration(registration) {
 
 function syncRegistrationFields() {
   const role = document.querySelector('input[name="role"]:checked')?.value || "student";
+  const independent = document.querySelector("#school").value === INDEPENDENT;
   document.querySelectorAll("[data-student-field]").forEach((field) => {
     const control = field.querySelector("select");
-    const required = role === "student";
+    const required = role === "student" && (control.id === "school" || !independent);
     field.classList.toggle("portal-hidden", !required);
     control.disabled = !required;
     control.required = required;
-    if (!required) control.value = "";
+    if (role !== "student") control.value = "";
   });
 }
 
@@ -539,13 +567,7 @@ async function completeProfile(registration) {
     return;
   }
   app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Creating your profile…</section>`;
-  const { data, error } = await invokeFunction("complete-profile", {
-    display_name: registration.displayName,
-    school: registration.requestedRole === "student" ? registration.school : null,
-    class_level: registration.requestedRole === "student" ? Number(registration.classLevel) : null,
-    section: registration.requestedRole === "student" ? registration.section : null,
-    requested_role: registration.requestedRole,
-  });
+  const { data, error } = await invokeFunction("complete-profile", registrationProfile(registration));
   if (error) {
     state.authMode = "sign-up";
     renderLanding(humanError(error.message), "error", registration);
@@ -859,7 +881,7 @@ function renderErrorPage(message) {
 function portalHeader() {
   const roleLabel = state.profile.role === "admin" ? "Super-admin" : state.profile.role === "mentor" ? "Mentor" : "Student";
   const profileLine = state.profile.role === "student"
-    ? `${state.profile.school} · Class ${state.profile.class_level} · ${state.profile.section}`
+    ? studentAffiliation(state.profile)
     : `${roleLabel} account`;
   return `
     <header class="portal-header">
@@ -1140,7 +1162,7 @@ function submissionList(subject, student) {
         const selected = state.selectedSubmission?.id === row.id;
         return `<button type="button" class="portal-submission-item ${selected ? "selected" : ""}" data-open-submission="${row.id}" aria-pressed="${selected}" style="flex-wrap:wrap">
           <span style="flex:1 1 12rem;overflow-wrap:anywhere"><strong>${student ? name : escapeHtml(row.student_display_name)}</strong>
-            ${student ? "" : `<span>${escapeHtml(row.school)} · Class ${escapeHtml(row.class_level)} · ${escapeHtml(row.section)}</span><span>${name}</span>`}
+            ${student ? "" : `<span>${escapeHtml(studentAffiliation(row))}</span><span>${name}</span>`}
             <span>${formatDate(row.submitted_at, true)}</span>
           </span>
           ${hasPdf(row) ? statusPill(row.status) : '<span class="portal-pill">PDF removed</span>'}
@@ -1157,6 +1179,9 @@ function studentSubmissionPanel() {
       <div class="portal-upload-drop">
         <label for="student-pdf">One PDF scan, up to 25 MB</label>
         <p class="portal-small portal-muted">For a faster upload, aim for 5 MB or less. Make sure each page is easy to read.</p>
+        <details class="portal-small portal-muted"><summary>Upload limits</summary>
+          Up to 12 PDFs or 100 MB in 24 hours, including pending uploads. You can start six uploads in ten minutes and submit the same workbook three times in an hour. Finish pending uploads before starting more than three at once. Retrying a saved upload uses the same slot.
+        </details>
         <input id="student-pdf" name="pdf" type="file" accept="application/pdf,.pdf" required />
         <p id="student-file-name" class="portal-file-name"></p>
         <div class="portal-progress" id="student-progress" aria-label="Upload progress"><span></span></div>

@@ -21,6 +21,14 @@ function fixture(auth) {
   }
   const nodes = new Map();
   const get = selector => nodes.get(selector) ?? null;
+  function querySelectorAll(selector) {
+    if (selector === 'input[name="role"]') return [get("role")];
+    if (selector !== "[data-student-field]") return [];
+    return ["#school", "#class-level", "#section"].map(id => ({
+      querySelector: () => get(id),
+      classList: { toggle(name, hide) { if (name === "portal-hidden") get(id).hidden = hide; } },
+    }));
+  }
   function control(value = "") {
     return {
       value, isConnected: true, disabled: false, textContent: "", dataset: {},
@@ -41,9 +49,18 @@ function fixture(auth) {
       nodes.clear();
       for (const [tag, id] of html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)) {
         const el = control(tag.match(/\bvalue="([^"]*)"/)?.[1]);
+        el.id = id;
         nodes.set("#" + id, el);
         if (tag.includes("name=")) nodes.set(tag.match(/name="([^"]+)"/)[1], el);
       }
+      for (const [, id, options] of html.matchAll(/<select id="([^"]+)"[^>]*>(.*?)<\/select>/gs)) {
+        const select = get("#" + id);
+        select.options = options;
+        select.value = options.match(/<option value="([^"]+)"\s+selected/)?.[1] || "";
+      }
+      const role = control(html.match(/name="role" value="(\w+)"\s+checked/)?.[1] || "student");
+      nodes.set("role", role);
+      nodes.set('input[name="role"]:checked', role);
       const button = control();
       button.textContent = html.match(/<button[^>]*type="submit"[^>]*>([^<]*)/)?.[1];
       nodes.set("button[type=submit]", button);
@@ -52,17 +69,88 @@ function fixture(auth) {
   nodes.set("#portal-app", app);
   const api = runInNewContext(source + `
     supabase = { auth };
-    ({ renderLanding, renderEmailRequest, renderChooseNewPassword });
+    ({ renderLanding, renderEmailRequest, renderChooseNewPassword, profileDataFromMetadata, registrationProfile, studentAffiliation });
   `, {
     auth, PORTAL_CONFIG: { supabaseUrl: destination, supabaseAnonKey: "offline" },
-    taskBell: () => ({ connect() {} }), document: { querySelector: get, querySelectorAll: () => [] },
+    taskBell: () => ({ connect() {} }), document: { querySelector: get, querySelectorAll },
     window: { location: new URL(destination), setTimeout },
     Date: { now: () => now }, URL, URLSearchParams, setTimeout, clearTimeout: fn => timers.delete(fn),
-    FormData: class { get(name) { return get(name)?.value; } },
+    FormData: class { get(name) { return get(name)?.disabled ? null : get(name)?.value; } },
   });
   return { ...api, get, advance, button: () => get("button[type=submit]"),
     submit: () => get("#auth-email-form").fire("submit") };
 }
+
+function registration() {
+  const calls = [];
+  const screen = fixture({ signUp: async ({ options }) => { calls.push(structuredClone(options.data)); return ok; } });
+  screen.renderLanding();
+  const { get } = screen;
+  get("#show-sign-up").fire("click");
+  get("#full-name").value = "Example Student";
+  get("#sign-up-email").value = address;
+  get("#sign-up-password").value = "offline example";
+  const change = (id, value) => { get(id).value = value; get(id).fire("change"); };
+  return { ...screen, calls, change, send: () => get("#sign-up-form").fire("submit") };
+}
+
+test("independent signup skips class and section, including after verification or editing", async () => {
+  const { get, calls, change, send, profileDataFromMetadata, registrationProfile, studentAffiliation } = registration();
+  const school = "Independent participant";
+  assert.match(get("#school").options, /value="Independent participant"/);
+  get("#class-level").value = "9";
+  get("#section").value = "G";
+  change("#school", school);
+  assert.equal(get("#school").disabled, false);
+  for (const id of ["#class-level", "#section"]) {
+    assert.ok(get(id).hidden && get(id).disabled && !get(id).required);
+  }
+  await send();
+  assert.deepEqual(calls, [{
+    display_name: "Example Student", requested_role: "student", school, class_level: null, section: null,
+  }]);
+  const restored = profileDataFromMetadata({ email: address, user_metadata: calls[0] });
+  assert.deepEqual(structuredClone(registrationProfile(restored)), calls[0]);
+  assert.equal(studentAffiliation(calls[0]), school);
+  get("#back-to-signup").fire("click");
+  assert.equal(get("#school").value, school);
+  assert.ok(get("#class-level").hidden && get("#section").hidden);
+});
+
+test("returning to a school requires a valid class and section again", async () => {
+  const { get, calls, change, send, studentAffiliation } = registration();
+  const school = "Mt. Carmel Bhagalpur";
+  change("#school", "Independent participant");
+  change("#school", school);
+  for (const id of ["#class-level", "#section"]) {
+    assert.ok(!get(id).hidden && !get(id).disabled && get(id).required);
+  }
+  await send();
+  assert.match(get("#sign-up-message").textContent, /Class/);
+  get("#class-level").value = "8";
+  await send();
+  assert.match(get("#sign-up-message").textContent, /section/);
+  assert.equal(calls.length, 0);
+  get("#section").value = "A";
+  await send();
+  assert.deepEqual(calls, [{
+    display_name: "Example Student", requested_role: "student", school, class_level: 8, section: "A",
+  }]);
+  assert.equal(studentAffiliation(calls[0]), school + " · Class 8 · A");
+});
+
+test("switching to mentor removes the student affiliation and requests mentor approval", async () => {
+  const { get, calls, change, send } = registration();
+  change("#school", "Independent participant");
+  change("role", "mentor");
+  for (const id of ["#school", "#class-level", "#section"]) {
+    assert.ok(get(id).hidden && get(id).disabled && !get(id).required);
+  }
+  await send();
+  assert.deepEqual(calls, [{
+    display_name: "Example Student", requested_role: "mentor", school: null, class_level: null, section: null,
+  }]);
+});
 
 test("signup starts the resend cooldown and editing details never repopulates the password", async () => {
   const { get, button, renderLanding, advance } = fixture({ signUp: async () => ok });
@@ -210,4 +298,19 @@ test("choosing a new password remains retryable after thrown and returned failur
     assert.equal(button().disabled, false);
   }
   assert.equal(calls, 2);
+});
+
+test("form fillers and names containing links are rejected before an email is requested", async () => {
+  const { get, change, calls, send } = registration();
+  change("#school", "Independent participant");
+  get("website").value = "filled by a form bot";
+  await send();
+  assert.equal(calls.length, 0);
+  get("website").value = "";
+  get("#full-name").value = "Visit https://example.invalid";
+  await send();
+  assert.equal(calls.length, 0);
+  get("#full-name").value = "स्वाति";
+  await send();
+  assert.equal(calls.length, 1);
 });

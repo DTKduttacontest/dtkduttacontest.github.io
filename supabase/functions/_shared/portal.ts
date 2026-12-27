@@ -12,6 +12,7 @@ export const SUBJECT_LABELS: Record<string, string> = {
   "english-literature": "English Literature", "hindi-literature": "Hindi Literature",
 };
 
+export const INDEPENDENT = "Independent participant";
 export const SCHOOLS = new Set([
   "St. Joseph's Bhagalpur", "Mt. Carmel Bhagalpur", "St. Teresa's Aligunj",
   "St. Teresa's Bypass", "St. Paul's Bhagalpur", "Don Bosco Bhagalpur",
@@ -85,7 +86,7 @@ export function validatePdfRequest(body: Record<string, unknown>) {
   const byteSize = Number(body.byte_size);
   const mimeType = String(body.mime_type || "");
   if (!SUBJECTS.has(subjectSlug)) throw new Error("Choose one of the listed subjects.");
-  if (!Number.isFinite(byteSize) || byteSize < 1 || byteSize > MAX_PDF_BYTES) throw new Error("The PDF must be between 1 byte and 25 MB.");
+  if (!Number.isSafeInteger(byteSize) || byteSize < 1 || byteSize > MAX_PDF_BYTES) throw new Error("The PDF must be between 1 byte and 25 MB.");
   if (mimeType && mimeType !== "application/pdf") throw new Error("Only PDF files may be uploaded.");
   return { subjectSlug, originalFilename, byteSize };
 }
@@ -98,12 +99,28 @@ export function validateStudentDetails(input: Record<string, unknown>) {
   const requestedRole = String(input.requested_role || "student");
   if (displayName.length < 2 || displayName.length > 90) throw new Error("Enter a name between 2 and 90 characters.");
   if (!["student", "mentor"].includes(requestedRole)) throw new Error("Choose Student or Mentor.");
+  if (requestedRole === "student" && school === INDEPENDENT) {
+    if (input.class_level != null || input.section != null) {
+      throw new Error("Independent participants do not need a class or section.");
+    }
+    return { displayName, school, classLevel: null, section: null, requestedRole };
+  }
   if (requestedRole === "student") {
     if (!school || !SCHOOLS.has(school)) throw new Error("Choose one of the listed schools.");
     if (![8, 9].includes(classLevel || 0)) throw new Error("Choose Class 8 or Class 9.");
     if (!section || !SECTIONS.has(section)) throw new Error("Choose a section from A through H.");
   }
   return { displayName, school: requestedRole === "student" ? school : null, classLevel: requestedRole === "student" ? classLevel : null, section: requestedRole === "student" ? section : null, requestedRole };
+}
+
+// Use the same trusted profile or submission snapshot at upload, finish
+// and queue drain. An independent participant has no class or section.
+export function studentFolders(record: Pick<PortalProfile, "school" | "class_level" | "section">): string[] {
+  const { school, class_level, section } = record;
+  if (school === INDEPENDENT && class_level === null && section === null) return [school];
+  if (!school || !SCHOOLS.has(school) || (class_level !== 8 && class_level !== 9) ||
+      !section || !SECTIONS.has(section)) throw new Error("Your student profile is incomplete.");
+  return [school, `Class ${class_level}`, section];
 }
 
 export function makeFolderSlug(displayName: string, userId: string) {
