@@ -12,11 +12,16 @@ declare
   payload jsonb;
   mismatch text;
   checked integer := 0;
+  pending_flowers integer;
 begin
   if has_function_privilege('anon','public.portal_pending_tasks()','execute')
      or not has_function_privilege('authenticated','public.portal_pending_tasks()','execute') then
     raise exception 'Pending tasks must be restricted to signed-in users';
   end if;
+  -- Independent check against revision history, including reopened questions.
+  select count(*) into pending_flowers from private.flower_catalogue c
+  where c.active and coalesce((select e.decision from private.flower_review_events e
+    where e.flower_key=c.flower_key order by e.revision desc limit 1),'pending')='pending';
   for viewer in select id,role,approved_at from public.profiles loop
     staff := viewer.role='admin' or (viewer.role='mentor' and viewer.approved_at is not null);
     perform set_config('request.jwt.claim.sub',viewer.id::text,true);
@@ -26,6 +31,13 @@ begin
     payload := public.portal_pending_tasks();
     perform set_config('role',caller,true);
 
+    if viewer.role='mentor' and viewer.approved_at is not null then
+      if payload->'flowerCount' is distinct from to_jsonb(pending_flowers) then
+        raise exception 'The shared flower count is incorrect';
+      end if;
+    elsif payload ? 'flowerCount' then
+      raise exception 'A non-reviewer received the flower queue';
+    end if;
     if not staff and viewer.role<>'student' then
       if payload is distinct from '{"account":null,"items":[]}'::jsonb then
         raise exception 'Inactive account received task data';
@@ -99,5 +111,5 @@ begin
   end loop;
   if checked=0 then raise exception 'Need an active account for this integration test'; end if;
 end $test$;
-select 'PASS: signed-in account scope, pending task destinations and exact counts' as checks;
+select 'PASS: signed-in account scope, pending task destinations, flower queue and exact counts' as checks;
 rollback;

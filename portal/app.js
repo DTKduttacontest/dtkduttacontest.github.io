@@ -1,4 +1,4 @@
-import { taskBell } from "./pending-tasks.js?v=tasks-1";
+import { taskBell } from "./pending-tasks.js?v=flowers-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
 import { hasPdf, mountUploadControls } from "./upload-controls.js?v=pdf-1";
 import { showPortalPdf, closePortalPdf } from "./pdf-reader.js?v=pdf-1";
@@ -25,6 +25,7 @@ const SUBJECTS = [
   { slug: "hindi-literature", label: "Hindi Literature", mark: "हि", color: "#a44755", pale: "#faebed" },
 ];
 
+const flowerReviewUrl = "../tree-of-inquiry/?review=1&v=9e83dd8";
 const app = document.querySelector("#portal-app");
 const configReady = Boolean(PORTAL_CONFIG.supabaseUrl && PORTAL_CONFIG.supabaseAnonKey);
 const functionBase = PORTAL_CONFIG.functionsUrl || (PORTAL_CONFIG.supabaseUrl ? `${PORTAL_CONFIG.supabaseUrl.replace(/\/$/, "")}/functions/v1` : "");
@@ -80,6 +81,10 @@ async function openPendingTask(task) {
   const dirty = [...app.querySelectorAll('input[type=file], textarea, input[type=text]')].some(field =>
     field.files?.length || (!field.readOnly && field.value.trim() && field.value !== field.defaultValue));
   if (dirty && !confirm("Leave this page? Your unsaved changes will be lost.")) return;
+  if (task.kind === "flowers") {
+    if (state.profile.role === "mentor" && state.profile.approved_at) window.location.assign(flowerReviewUrl);
+    return;
+  }
   clearStudioRoute();
   if (inStudio && canDesignWorkbooks()) {
     const url = new URL(window.location.href);
@@ -741,7 +746,7 @@ function mentorDashboard() {
         <p>Review questions on the pink flowers. Students see your name when you approve a question.</p>
         <details><summary>Who can see my comments?</summary><p>Approved mentors can read your comments. You can make approval comments public or edit them under My comments. Rejection comments always stay private.</p></details>
       </div>
-      <a class="portal-link-button" href="../tree-of-inquiry/?review=1&amp;v=9e83dd8">Review flowers <span aria-hidden="true">→</span></a>
+      <a class="portal-link-button" href="${escapeHtml(flowerReviewUrl)}">Review flowers <span aria-hidden="true">→</span></a>
     </section>` : ""}`;
 }
 

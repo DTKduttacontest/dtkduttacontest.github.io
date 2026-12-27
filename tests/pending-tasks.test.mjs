@@ -103,3 +103,32 @@ test('unavailable tasks never become a false all-clear and can be retried',async
   offline=true;await bell.refresh();assert.equal(badge.textContent,'1');
   assert.match(status.textContent,/last update/);
 });
+
+test('the shared Tree queue counts as one task after personal deadlines, and clears when empty',()=>{
+  const rows = orderTasks([shared,peer],1034);
+  assert.equal(rows.length,3);
+  assert.deepEqual(rows.map(t=>t.kind),['peer','flowers','submission']);
+  const html = taskListHtml(rows,subject,escape);
+  assert.equal(html.match(/Review flowers/g).length,1);
+  assert.equal(html.match(/<h3>/g).length,1);
+  assert.match(html,/Tree of Inquiry · 1,034 questions pending/);
+  assert.match(taskListHtml(orderTasks([],1),subject,escape),/1 question pending/);
+  for (const n of [0,null,undefined,-1]) assert.deepEqual(orderTasks([peer],n),[peer]);
+});
+
+test('the flower shortcut opens the shared queue and the badge refreshes when returning from the tree',async t=>{
+  let flowerCount=12, selected;
+  const {bell,badge,list,toggle}=mock(t,async()=>({account:'mentor',items:[],flowerCount}),async task=>{selected=task;});
+  bell.connect('mentor');await nextTick();
+  assert.equal(badge.textContent,'1');
+  toggle.events.click();
+  await list.events.click({target:{closest:()=>({dataset:{task:'0'}})}});
+  await nextTick();
+  assert.deepEqual(selected,{kind:'flowers',count:12});
+  flowerCount=11;window.events.pageshow({persisted:true});await nextTick();
+  assert.match(list.innerHTML,/11 questions pending/);
+  assert.equal(badge.textContent,'1');
+  flowerCount=0;window.events.pageshow({persisted:true});await nextTick();
+  assert.equal(badge.hidden,true);
+  assert.doesNotMatch(list.innerHTML,/Review flowers/);
+});

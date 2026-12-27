@@ -7,6 +7,7 @@ const paths = {
   refresh:'M20 5v5h-5M4 19v-5h5M5 9a7.5 7.5 0 0 1 14.5-.5L20 10M4 14l.5 1.5A7.5 7.5 0 0 0 19 15',
   document:'M14 3H5v18h14V8l-5-5ZM14 3v6h5M9 13h6M9 17h4',
   review:'M4 4h16v13H9l-5 4V4Zm4 6 2.5 2.5L16 8',
+  flower:'M12 9a3 3 0 1 0 .01 6A3 3 0 0 0 12 9ZM9 5a3 3 0 0 1 6 0v1a3.6 3.6 0 0 1 5 5l-1 1 1 1a3.6 3.6 0 0 1-5 5v1a3 3 0 0 1-6 0v-1a3.6 3.6 0 0 1-5-5l1-1-1-1a3.6 3.6 0 0 1 5-5Z',
   person:'M14 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M8 4a3.5 3.5 0 1 0 .01 7A3.5 3.5 0 0 0 8 4ZM16 11h6m-3-3v6',
   arrow:'m9 6 6 6-6 6',
 };
@@ -27,6 +28,11 @@ export function describeTask(item, subject, now = Date.now()) {
     case "revise":
       action = (kind === "revise" ? "Revise your " : "Submit your ") + subject + " workbook";
       detail = "Version " + item.number + (kind === "revise" ? " · Check the feedback" : "");
+      break;
+    case "flowers":
+      action = "Review flowers";
+      detail = "Tree of Inquiry · " + item.count.toLocaleString("en-IN") + (item.count === 1 ? " question pending" : " questions pending");
+      symbol = "flower";
       break;
     case "submission":
       action = "Review " + subject + " submission";
@@ -69,10 +75,16 @@ function key(t) {
   return [t.kind,t.project,t.reviewer,t.turn,t.rev,t.revision,t.approval,t.version,t.submission].join("/");
 }
 
-export function orderTasks(rows) {
+const group = task => task?.kind === "submission" ? 2 : task?.kind === "flowers" ? 1 : 0;
+
+export function orderTasks(rows, flowerCount = 0) {
   const due = t => Date.parse(t.due) || Infinity;
-  return rows.slice().sort((a,b) =>
-    Number(a.kind === "submission") - Number(b.kind === "submission") ||
+  const tasks = rows.slice();
+  if (Number.isSafeInteger(flowerCount) && flowerCount > 0) {
+    tasks.push({kind:"flowers",count:flowerCount});
+  }
+  return tasks.sort((a,b) =>
+    group(a) - group(b) ||
     due(a) - due(b) || Date.parse(a.since) - Date.parse(b.since) || key(a).localeCompare(key(b)));
 }
 
@@ -81,8 +93,8 @@ export function taskListHtml(rows, label, escape) {
   let html = "";
   rows.forEach((task,i) => {
     const {action,detail,symbol,deadline,overdue} = describeTask(task, label(task.subject));
-    if (task.kind === "submission" && rows[i-1]?.kind !== "submission") {
-      html += '<h3>Shared student reviews</h3>';
+    if (group(task) && !group(rows[i-1])) {
+      html += task.kind === "flowers" ? '<h3>Shared reviews</h3>' : '<h3>Shared student reviews</h3>';
     }
     html += `<button type="button" class="portal-task-item" data-task="${i}">
       <span class="portal-task-symbol is-${symbol}">${icon(symbol)}</span>
@@ -144,7 +156,7 @@ export function taskBell(host, {read, navigate, label, escape}) {
         updateBadge();
         throw new Error("Session changed");
       }
-      const next = orderTasks(data.items);
+      const next = orderTasks(data.items, data.flowerCount);
       const markup = taskListHtml(next,label,escape);
       const selected = document.activeElement?.dataset?.task;
       const prior = rows?.[selected];
@@ -227,6 +239,7 @@ export function taskBell(host, {read, navigate, label, escape}) {
     (items[i < 0 ? down ? 0 : items.length-1 : (i + (down ? 1 : -1) + items.length) % items.length] || retry).focus();
   });
   window.addEventListener("focus", () => refresh());
+  window.addEventListener("pageshow", event => { if (event.persisted) void refresh(true); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) void refresh(); });
   return {connect, refresh:() => refresh(true)};
 }

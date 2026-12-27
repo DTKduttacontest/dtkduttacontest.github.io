@@ -46,6 +46,7 @@
 .portal-task-symbol { width:36px; height:36px; flex:none; display:grid; place-items:center;
   border-radius:50%; color:var(--portal-teal); background:var(--portal-teal-pale); }
 .portal-task-symbol.is-review { color:#42568a; background:#eef1fb; }
+.portal-task-symbol.is-flower { color:#994265; background:#fce7ef; }
 .portal-task-symbol.is-person { color:#865711; background:var(--portal-gold-pale); }
 .portal-task-copy { display:grid; gap:.17rem; flex:1; min-width:0; overflow-wrap:anywhere;
   font-size:.81rem; line-height:1.4; color:var(--portal-muted); }
