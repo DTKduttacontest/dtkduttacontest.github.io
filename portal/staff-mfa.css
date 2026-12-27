@@ -1,0 +1,24 @@
+.staff-check {
+  max-width: 28rem; margin: clamp(.5rem, 4vh, 3rem) auto;
+  padding: clamp(1.1rem, 4vw, 1.8rem);
+}
+.staff-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.staff-top .portal-eyebrow { margin: 0; }
+.staff-top button { min-height: 44px; font-size: .86rem; }
+.staff-check h1 { font-size: clamp(1.6rem, 5vw, 2rem); line-height: 1.15; margin: .35rem 0 .75rem; outline: none; }
+#staff-step p { font-size: .96rem; color: var(--portal-muted); line-height: 1.55; margin: .75rem 0; }
+#staff-step .staff-note, #staff-step details p { font-size: .86rem; }
+.staff-check form { display: grid; gap: .5rem; }
+.staff-check .portal-button { width: 100%; margin-top: .65rem; }
+.staff-check .portal-field { margin-top: .5rem; }
+.staff-check .portal-field select { min-width: 0; max-width: 100%; }
+#staff-code { font-size: 1.35rem; letter-spacing: .36em; text-align: center; font-variant-numeric: tabular-nums; }
+#staff-qr:not([hidden]) { display: block; margin: .5rem auto; max-width: 100%; height: auto; }
+.staff-check details { margin-top: .65rem; font-size: .89rem; }
+.staff-check summary { padding: .75rem 0; cursor: pointer; color: var(--portal-teal); font-weight: 650; }
+.staff-check code {
+  padding: .75rem; display: block; background: var(--portal-teal-pale); border-radius: .45rem;
+  overflow-wrap: anywhere; user-select: all; font-size: 1rem; line-height: 1.6;
+}
+.staff-check button:disabled { opacity: .65; cursor: wait; }
+#staff-status:empty { display: none; }

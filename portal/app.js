@@ -1,3 +1,4 @@
+import { staffStep, showStaffStep } from "./staff-mfa.js?v=1";
 import { taskBell } from "./pending-tasks.js?v=flowers-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
 import { hasPdf, mountUploadControls } from "./upload-controls.js?v=pdf-1";
@@ -486,14 +487,56 @@ function renderPendingMentor({ approvalEmailSent = true } = {}) {
   document.querySelector("#pending-sign-out").addEventListener("click", signOut);
 }
 
-async function bootAuthenticated() {
+let bootVersion = 0;
+let verifiedStaff = null;
+
+function clearWorkspace() {
+  ++bootVersion;
+  verifiedStaff = null;
+  bell.connect(null);
+  showStudioTask = null;
+  closePortalPdf();
+  Object.assign(state, {
+    session: null, user: null, profile: null, templates: [], myVersions: [],
+    submissions: [], comments: [], openSubject: null, selectedSubmission: null,
+    dashboardNotice: null, authMode: "sign-in",
+  });
+}
+
+async function checkStaffSignIn(version, recovery) {
+  let step;
+  try {
+    step = await staffStep(supabase.auth, recovery);
+  } catch {
+    step = { mode: "unavailable" };
+  }
+  if (version !== bootVersion) return false;
+  if (step.mode === "ready") return true;
+  showStaffStep(app, supabase.auth, step, {
+    retry: () => bootAuthenticated({ recovery }), signOut, recovery,
+  });
+  return false;
+}
+
+async function bootAuthenticated({ recovery = false } = {}) {
+  const version = ++bootVersion;
+  verifiedStaff = null;
+  bell.connect(null);
+  showStudioTask = null;
+  closePortalPdf();
   if (!supabase) return renderLanding("The portal is not connected yet.", "error");
   app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Opening your workspace…</section>`;
   const { data: { session } } = await supabase.auth.getSession();
+  if (version !== bootVersion) return;
   if (!session) return renderLanding();
   state.session = session;
   state.user = session.user;
+  if (recovery) {
+    if (await checkStaffSignIn(version, true)) renderChooseNewPassword();
+    return;
+  }
   const { data: profile, error } = await supabase.from("profiles").select("*").eq("id", session.user.id).maybeSingle();
+  if (version !== bootVersion || state.user?.id !== session.user.id) return;
   if (error) return renderLanding(humanError(error.message), "error");
   if (!profile) {
     await completeProfile(profileDataFromMetadata(session.user));
@@ -503,6 +546,10 @@ async function bootAuthenticated() {
   if (profile.role === "mentor_pending") {
     await completeProfile(profileDataFromMetadata(session.user));
     return;
+  }
+  if (isStaff(profile)) {
+    if (!await checkStaffSignIn(version, false)) return;
+    verifiedStaff = profile.id;
   }
   bell.connect(profile.role === "student" || canDesignWorkbooks() ? profile.id : null);
   if (canDesignWorkbooks() && new URLSearchParams(window.location.search).get("workbook") === "studio") {
@@ -1302,19 +1349,16 @@ function humanError(message = "") {
 }
 
 async function signOut() {
-  bell.connect(null);
-  showStudioTask = null;
-  closePortalPdf();
+  clearWorkspace();
   clearStudioRoute();
-  await supabase.auth.signOut();
-  state.session = null;
-  state.user = null;
-  state.profile = null;
-  state.templates = [];
-  state.myVersions = [];
-  state.submissions = [];
-  state.comments = [];
-  state.authMode = "sign-in";
+  app.replaceChildren();
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+  } catch {
+    renderLanding("Sign-out could not be confirmed. Reconnect and sign out again before sharing this device.", "error");
+    return;
+  }
   renderLanding();
 }
 
@@ -1329,31 +1373,37 @@ async function initialize() {
     return renderLanding("The portal interface could not be loaded. Check your internet connection and refresh.", "error");
   }
   const { data: { session } } = await supabase.auth.getSession();
-  if (session && recoveryLink) {
-    state.session = session;
-    state.user = session.user;
-    renderChooseNewPassword();
-  } else if (session) await bootAuthenticated();
-  else renderLanding();
   supabase.auth.onAuthStateChange((event, nextSession) => {
-    if (!nextSession || nextSession.user?.id !== state.profile?.id || event === "PASSWORD_RECOVERY") closePortalPdf();
-    if (state.profile && (event === "SIGNED_OUT" || (nextSession?.user && nextSession.user.id !== state.profile.id))) {
-      state.profile = null;
-      state.session = null;
-      state.user = null;
+    if (event === "PASSWORD_RECOVERY" && nextSession) {
+      clearWorkspace();
+      setTimeout(() => bootAuthenticated({ recovery: true }), 0);
+      return;
+    }
+    if (event === "SIGNED_OUT" || (state.user && nextSession?.user?.id !== state.user.id)) {
+      clearWorkspace();
       renderLanding("Your session changed. Sign in again to open the portal.");
       return;
     }
-    if (event === "PASSWORD_RECOVERY" && nextSession) {
-      state.session = nextSession;
-      state.user = nextSession.user;
-      renderChooseNewPassword();
-      return;
-    }
     if (!nextSession) return;
+    const tokenChanged = state.session?.access_token !== nextSession.access_token;
     state.session = nextSession;
     state.user = nextSession.user;
+    // Recheck a refreshed or replaced session outside the Auth callback.
+    // Leave unsaved work in place when the assurance level is unchanged.
+    if (verifiedStaff && tokenChanged) {
+      const token = nextSession.access_token;
+      setTimeout(async () => {
+        if (!verifiedStaff || state.session?.access_token !== token) return;
+        const step = await staffStep(supabase.auth).catch(() => null);
+        if (verifiedStaff && state.session?.access_token === token && step?.mode !== "ready") {
+          clearWorkspace();
+          await bootAuthenticated();
+        }
+      }, 0);
+    }
   });
+  if (session) await bootAuthenticated({ recovery: recoveryLink });
+  else renderLanding();
 }
 
 initialize();
