@@ -47,8 +47,6 @@ const state = {
   comments: [],
   openSubject: null,
   selectedSubmission: null,
-  pendingEmail: "",
-  pendingRegistration: null,
   dashboardNotice: null,
 };
 
@@ -219,7 +217,8 @@ function signInForm() {
         <div class="portal-field portal-span-two"><label for="sign-in-password">Password <span class="portal-required">*</span></label><input id="sign-in-password" name="password" type="password" autocomplete="current-password" required /></div>
       </div>
       <div class="portal-button-row"><button class="portal-button" type="submit" ${portalAvailable ? "" : "disabled"}>Sign in</button><button class="portal-text-button" id="forgot-password" type="button" ${portalAvailable ? "" : "disabled"}>Forgot password?</button></div>
-      <p class="portal-form-help">If you have not verified your email yet, finish that step before signing in.</p>
+      <p class="portal-form-help">Missing your link? <button class="portal-text-button" id="resend-verification" type="button" ${portalAvailable ? "" : "disabled"}>Resend verification email</button></p>
+      <p class="portal-form-message" id="sign-in-message" role="status"></p>
     </form>`;
 }
 
@@ -242,57 +241,175 @@ function signUpForm(defaults = {}) {
         <div class="portal-field" data-student-field><label for="section">Section <span class="portal-required">*</span></label><select id="section" name="section">${sectionOptions(defaults.section)}</select></div>
       </div>
       <div class="portal-button-row"><button class="portal-button" type="submit" ${portalAvailable ? "" : "disabled"}>Send verification email</button></div>
+      <p id="sign-up-message" class="portal-form-message" role="status"></p>
       <p class="portal-form-help">A mentor applicant does not get access until the contest super-admin approves the request. Student profiles stay within the portal. When a mentor accepts a Tree of Inquiry question, the mentor’s display name and review date appear on its public card.</p>
     </form>`;
 }
 
 function bindSignIn() {
-  document.querySelector("#sign-in-form").addEventListener("submit", async (event) => {
+  const form = document.querySelector("#sign-in-form");
+  const emailInput = document.querySelector("#sign-in-email");
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const email = String(form.get("email") || "").trim().toLowerCase();
-    const password = String(form.get("password") || "");
-    if (!email || !password) return renderLanding("Enter both your email address and password.", "error");
-    setFormBusy(event.currentTarget, true, "Signing in…");
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) return renderLanding(humanError(error.message), "error");
+    if (form.querySelector("button[type=submit]").disabled) return;
+    const email = emailInput.value.trim().toLowerCase();
+    const password = String(new FormData(form).get("password") || "");
+    const message = document.querySelector("#sign-in-message");
+    if (!email || !password) return setMessage(message, "Enter both your email address and password.", "error");
+    setFormBusy(form, true, "Signing in…");
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    } catch (error) {
+      if (!form.isConnected) return;
+      if (error?.code === "email_not_confirmed" || /email not confirmed/i.test(error?.message)) {
+        return renderEmailRequest("signup", email);
+      }
+      setMessage(message, authErrorMessage(error), "error");
+      return;
+    } finally {
+      setFormBusy(form, false);
+    }
     await bootAuthenticated();
   });
-  document.querySelector("#forgot-password").addEventListener("click", () => renderPasswordResetRequest());
+  document.querySelector("#forgot-password").onclick = () => renderEmailRequest("recovery", emailInput.value);
+  document.querySelector("#resend-verification").onclick = () => renderEmailRequest("signup", emailInput.value);
 }
 
-function renderPasswordResetRequest(message = "", type = "") {
+function authErrorMessage(error) {
+  if (error?.status === 429 || /^over_.*rate_limit$/.test(error?.code)) {
+    return "Too many requests. Check your inbox and spam folder, then wait a few minutes before trying again.";
+  }
+  if (error?.code === "same_password") return "Choose a password different from your current one.";
+  if (["otp_expired", "session_expired", "session_not_found"].includes(error?.code)) {
+    return "This link is no longer valid. Request a new link and open the most recent email.";
+  }
+  if (error?.code === "email_address_not_authorized" || error?.code === "unexpected_failure" || error?.status >= 500) {
+    return "The portal could not complete your request. Please try again later or contact the contest team.";
+  }
+  if (!error?.message || error?.status === 0 || /network|fetch|timeout|timed out|load failed|offline/i.test(error.message)) {
+    return "We couldn’t reach the portal. Check your internet connection and try again.";
+  }
+  return humanError(error.message);
+}
+
+function emailRedirect() {
+  return `${window.location.origin}${window.location.pathname}`;
+}
+
+// The server enforces its own limits. Keep a brief, in-memory countdown
+// across screen changes, separate for each address and type of email.
+const emailWait = new Map();
+const emailInFlight = new Set();
+
+function bindEmailForm(form, input, message, kind, send) {
+  const button = form.querySelector("button[type=submit]");
+  const label = button.textContent;
+  const address = () => input.value.trim().toLowerCase();
+  const key = () => `${kind}:${address()}`;
+  let timer;
+  let sending = false;
+  function refresh() {
+    clearTimeout(timer);
+    if (!form.isConnected || sending) return;
+    if (emailInFlight.has(key())) {
+      button.disabled = true;
+      button.textContent = "Sending…";
+      timer = setTimeout(refresh, 1000);
+      return;
+    }
+    const until = emailWait.get(key()) || 0;
+    const seconds = Math.ceil((until - Date.now()) / 1000);
+    button.disabled = !portalAvailable || seconds > 0;
+    button.textContent = seconds > 0 ? `${label} (${seconds}s)` : label;
+    if (seconds > 0) timer = setTimeout(refresh, 1000);
+  }
+  input.addEventListener("input", () => {
+    setMessage(message, "");
+    refresh();
+  });
+  refresh();
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    refresh();
+    if (sending || button.disabled) return;
+    const email = address();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return setMessage(message, "Enter a valid email address.", "error");
+    const requestKey = key();
+    sending = true;
+    emailInFlight.add(requestKey);
+    button.disabled = true;
+    button.textContent = "Sending…";
+    const readOnly = input.readOnly;
+    input.readOnly = true;
+    setMessage(message, "");
+    function pause() {
+      const until = Date.now() + 60000;
+      emailWait.set(requestKey, until);
+      setTimeout(() => {
+        if (emailWait.get(requestKey) === until) emailWait.delete(requestKey);
+      }, 60000);
+    }
+    try {
+      await send(email, pause);
+    } catch (error) {
+      if (error?.status === 429 || /^over_.*rate_limit$/.test(error?.code)) pause();
+      setMessage(message, authErrorMessage(error), "error");
+    } finally {
+      emailInFlight.delete(requestKey);
+      sending = false;
+      input.readOnly = readOnly;
+      refresh();
+    }
+  });
+}
+
+function renderEmailRequest(kind, email = "", registration = null) {
+  const reset = kind === "recovery";
+  const title = reset ? "Reset your password" : registration ? "Check your inbox" : "Verify your email";
+  const help = reset ? "Enter your account email to request a password reset link."
+    : registration ? "Open the verification link in your email to finish creating your account. Check your spam folder if it hasn’t arrived."
+    : "Enter the address you used to create your account. Open the newest verification link to finish signing up.";
   app.innerHTML = `
     <div class="portal-shell">
-      <section class="portal-card" style="max-width: 620px; margin: 3rem auto;">
-        <div class="portal-auth-heading"><p class="portal-eyebrow">Reset your password</p><h2>Get a reset link</h2><p>Enter the email address connected to your portal account. If an account uses it, we will send a secure reset link.</p></div>
-        <form id="password-reset-request-form" class="portal-form" novalidate>
-          <div class="portal-field"><label for="reset-email">Email address <span class="portal-required">*</span></label><input id="reset-email" name="email" type="email" autocomplete="email" required /></div>
-          <div class="portal-button-row"><button class="portal-button" type="submit">Send reset link</button><button class="portal-text-button" id="back-to-signin" type="button">Back to sign in</button></div>
-          <p id="password-reset-request-message" class="portal-form-message ${type === "error" ? "portal-error" : type === "success" ? "portal-success" : ""}">${escapeHtml(message)}</p>
+      <section class="portal-card" style="max-width: 520px; margin: 2rem auto;" aria-labelledby="email-title">
+        <div class="portal-auth-heading"><h2 id="email-title" tabindex="-1">${title}</h2><p>${help}</p></div>
+        <form id="auth-email-form" class="portal-form" novalidate>
+          <div class="portal-field"><label for="auth-email-input">Email address</label><input id="auth-email-input" name="email" type="email" autocomplete="email" required ${registration ? "readonly" : ""} /></div>
+          <div class="portal-button-row">
+            <button class="portal-button" type="submit">${reset ? "Send reset link" : "Resend verification email"}</button>
+            ${registration ? `<button class="portal-text-button" id="back-to-signup" type="button">Edit account details</button>` : ""}
+            <button class="portal-text-button" id="back-to-signin" type="button">Back to sign in</button>
+          </div>
+          <p id="auth-email-message" class="portal-form-message" role="status"></p>
         </form>
       </section>
     </div>`;
-  document.querySelector("#back-to-signin").addEventListener("click", () => {
+  const form = document.querySelector("#auth-email-form");
+  const input = document.querySelector("#auth-email-input");
+  const message = document.querySelector("#auth-email-message");
+  input.value = email.trim();
+  document.querySelector("#email-title").focus();
+  document.querySelector("#back-to-signin").onclick = () => {
     state.authMode = "sign-in";
     renderLanding();
-  });
-  document.querySelector("#password-reset-request-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const email = String(new FormData(event.currentTarget).get("email") || "").trim().toLowerCase();
-    const messageElement = document.querySelector("#password-reset-request-message");
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setMessage(messageElement, "Enter a valid email address.", "error");
-    setFormBusy(event.currentTarget, true, "Sending…");
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}${window.location.pathname}`,
-    });
-    if (error) {
-      setMessage(messageElement, humanError(error.message), "error");
-      setFormBusy(event.currentTarget, false);
-      return;
+    document.querySelector("#sign-in-email").value = input.value;
+  };
+  if (registration) document.querySelector("#back-to-signup").onclick = () => {
+    state.authMode = "sign-up";
+    renderLanding("", "", registration);
+  };
+  bindEmailForm(form, input, message, kind, async (address, pause) => {
+    const { error } = reset
+      ? await supabase.auth.resetPasswordForEmail(address, { redirectTo: emailRedirect() })
+      : await supabase.auth.resend({ type: "signup", email: address, options: { emailRedirectTo: emailRedirect() } });
+    if (error && !["user_not_found", "email_exists", "user_already_exists", "email_already_confirmed"].includes(error.code)) {
+      throw error;
     }
-    setMessage(messageElement, "If an account uses that email address, a reset link is now on its way. Check the inbox and spam folder.", "success");
-    setFormBusy(event.currentTarget, false);
+    pause();
+    setMessage(message, reset
+      ? "If you have an account, check your inbox and spam folder for a reset link. Use the newest email."
+      : "If your account still needs verification, check your inbox and spam folder for the newest link.", "success");
   });
 }
 
@@ -309,7 +426,7 @@ function renderChooseNewPassword(message = "", type = "") {
             <div class="portal-field portal-span-two"><label for="confirm-password">Confirm new password <span class="portal-required">*</span></label><input id="confirm-password" name="confirmPassword" type="password" minlength="10" autocomplete="new-password" required /></div>
           </div>
           <div class="portal-button-row"><button class="portal-button" type="submit">Save new password</button></div>
-          <p id="new-password-message" class="portal-form-message ${type === "error" ? "portal-error" : ""}">${escapeHtml(message)}</p>
+          <p id="new-password-message" role="status" class="portal-form-message ${type === "error" ? "portal-error" : ""}">${escapeHtml(message)}</p>
         </form>
       </section>
     </div>`;
@@ -322,13 +439,18 @@ function renderChooseNewPassword(message = "", type = "") {
     const messageElement = document.querySelector("#new-password-message");
     if (password.length < 10) return setMessage(messageElement, "Choose a password with at least 10 characters.", "error");
     if (password !== confirmPassword) return setMessage(messageElement, "The two passwords do not match.", "error");
+    if (form.querySelector("button[type=submit]").disabled) return;
     setFormBusy(form, true, "Saving…");
-    const { error } = await supabase.auth.updateUser({ password });
-    if (error) {
-      setMessage(messageElement, humanError(error.message), "error");
-      setFormBusy(form, false);
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+    } catch (error) {
+      setMessage(messageElement, authErrorMessage(error), "error");
       return;
+    } finally {
+      setFormBusy(form, false);
     }
+    if (!form.isConnected) return;
     window.history.replaceState({}, document.title, window.location.pathname);
     await bootAuthenticated();
   });
@@ -337,26 +459,25 @@ function renderChooseNewPassword(message = "", type = "") {
 function bindSignUp() {
   syncRegistrationFields();
   document.querySelectorAll('input[name="role"]').forEach((input) => input.addEventListener("change", syncRegistrationFields));
-  document.querySelector("#sign-up-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  const form = document.querySelector("#sign-up-form");
+  const message = document.querySelector("#sign-up-message");
+  bindEmailForm(form, document.querySelector("#sign-up-email"), message, "signup", async (email, pause) => {
+    const values = new FormData(form);
+    const password = String(values.get("password") || "");
     const registration = {
-      displayName: String(form.get("displayName") || "").trim(),
-      email: String(form.get("email") || "").trim().toLowerCase(),
-      password: String(form.get("password") || ""),
-      school: String(form.get("school") || ""),
-      classLevel: String(form.get("classLevel") || ""),
-      section: String(form.get("section") || ""),
-      requestedRole: String(form.get("role") || "student"),
+      displayName: String(values.get("displayName") || "").trim(),
+      email,
+      school: String(values.get("school") || ""),
+      classLevel: String(values.get("classLevel") || ""),
+      section: String(values.get("section") || ""),
+      requestedRole: String(values.get("role") || "student"),
     };
-    const validationError = validateRegistration(registration);
-    if (validationError) return renderLanding(validationError, "error", registration);
-    setFormBusy(event.currentTarget, true, "Sending verification email…");
+    const validationError = validateRegistration({ ...registration, password });
+    if (validationError) return setMessage(message, validationError, "error");
     const { data, error } = await supabase.auth.signUp({
-      email: registration.email,
-      password: registration.password,
+      email, password,
       options: {
-        emailRedirectTo: `${window.location.origin}${window.location.pathname}`,
+        emailRedirectTo: emailRedirect(),
         data: {
           display_name: registration.displayName,
           school: registration.requestedRole === "student" ? registration.school : null,
@@ -366,14 +487,10 @@ function bindSignUp() {
         },
       },
     });
-    if (error) return renderLanding(humanError(error.message), "error", registration);
-    state.pendingEmail = registration.email;
-    state.pendingRegistration = registration;
-    if (data.session) {
-      await completeProfile(registration);
-      return;
-    }
-    renderVerification(registration.email, "Open the verification link in that email. You will return here and your profile will be created automatically.");
+    if (error) throw error;
+    if (data.session) return completeProfile(registration);
+    pause();
+    if (form.isConnected) renderEmailRequest("signup", email, registration);
   });
 }
 
@@ -399,21 +516,6 @@ function syncRegistrationFields() {
     control.disabled = !required;
     control.required = required;
     if (!required) control.value = "";
-  });
-}
-
-function renderVerification(email, message = "") {
-  app.innerHTML = `
-    <div class="portal-shell">
-      <section class="portal-card" style="max-width: 620px; margin: 3rem auto;">
-        <div class="portal-auth-heading"><p class="portal-eyebrow">Verify your email</p><h2>Check your inbox</h2><p>We sent a verification link to <strong>${escapeHtml(email)}</strong>. Open that link in this browser. When you return here, your profile will be created automatically.</p></div>
-        <div class="portal-button-row"><button class="portal-text-button" id="back-to-signup" type="button">Back to account details</button></div>
-        <p class="portal-form-message">${escapeHtml(message)}</p>
-      </section>
-    </div>`;
-  document.querySelector("#back-to-signup").addEventListener("click", () => {
-    state.authMode = "sign-up";
-    renderLanding("", "", state.pendingRegistration || {});
   });
 }
 
@@ -449,8 +551,6 @@ async function completeProfile(registration) {
     renderLanding(humanError(error.message), "error", registration);
     return;
   }
-  state.pendingEmail = "";
-  state.pendingRegistration = null;
   if (data?.account_status === "mentor_pending") {
     renderPendingMentor({ approvalEmailSent: data?.approval_email_sent !== false });
     return;
@@ -1597,6 +1697,10 @@ async function signOut() {
 
 async function initialize() {
   if (!configReady) return renderLanding();
+  const linkError = [window.location.hash.slice(1), window.location.search].some(part => {
+    const params = new URLSearchParams(part);
+    return params.get("error_code") === "otp_expired" || params.get("error") === "access_denied";
+  });
   const recoveryLink = /(?:^|[&#])type=recovery(?:&|$)/.test(window.location.hash);
   try {
     const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.120.1");
@@ -1636,7 +1740,10 @@ async function initialize() {
     }
   });
   if (session) await bootAuthenticated({ recovery: recoveryLink });
-  else renderLanding();
+  else if (linkError) {
+    window.history.replaceState({}, document.title, window.location.pathname);
+    renderLanding("That email link has expired or was already used. Sign in, or choose “Forgot password?” or “Resend verification email” for a new link.", "error");
+  } else renderLanding();
 }
 
 initialize();

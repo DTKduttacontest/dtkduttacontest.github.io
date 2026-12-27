@@ -59,9 +59,18 @@ tests in `tests/*.test.mjs`, after changes to staff access.
    returns to the portal, and the profile is created automatically. A custom
    email template is optional; it must preserve Supabase's confirmation URL.
 3. Add `https://dtkduttacontest.github.io/portal/` as an allowed redirect URL.
-   For a small pilot, Supabase's default confirmation email works. Configure
-   production SMTP before a large launch: its sender, branding, and delivery
-   limits need to be suitable for the number of student accounts.
+   Before inviting students, check Authentication → Email → SMTP settings
+   and Authentication → Hooks → Send Email. Supabase's built-in sender
+   only serves project team members. Use a configured external sender for
+   school addresses. Under Authentication → Rate Limits, check the hourly
+   email quota and the per-IP limits for a class sharing one network. Check
+   the sender's own limits too. See [Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits).
+   The Studio and mentor email checks do not test account email delivery.
+
+   Run `node --test tests/auth-email.test.mjs tests/staff-mfa.test.mjs` from
+   the repository root for offline checks. These tests use simulated requests
+   and never send email. The one-minute countdown in the portal helps avoid
+   duplicate requests. Supabase enforces the actual limits.
 4. Deploy every function under `supabase/functions/`, including shared files:
    `complete-profile`, `list-mentor-approvals`, `approve-mentor`,
    `resend-mentor-approval`, `bootstrap-drive`, `start-submission-upload`,
