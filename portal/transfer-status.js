@@ -76,7 +76,11 @@ export function serviceReport(health, now = Date.now()) {
   if (health?.staged > 0) issues.push(`Temporary PDFs older than two hours · ${health.staged}. Check their status before removing any copies.`);
   // Older versions of the admin response only reported Google service health.
   const backup = health?.backup === undefined ? null : recoveryReport(health.backup, now);
-  return {issues:issues.concat(backup?.issues || []), googleIssues:issues, backup, rows:[
+  const count = value => Number.isSafeInteger(value) && value > 0 ? value : 0;
+  const queued = count(health?.queued_submissions);
+  const due = count(health?.retention_due);
+  const retention = due ? [`Review retention for ${due} ${due === 1 ? "submission" : "submissions"} at least three years old. No automatic deletion.`] : [];
+  return {issues:issues.concat(backup?.issues || [],retention), googleIssues:issues, backup, queued, retention, rows:[
     ["Google Drive", drive],
     ["Studio email", studio ? "Last check passed" : "Check required"],
     ["Mentor approval email", approvals ? "Endpoint reachable" : "Connection unconfirmed"],
@@ -87,6 +91,39 @@ export function finishRequest(item) {
   if (!item?.id || !["submission","workbook"].includes(item.kind)) throw Error("Unknown upload.");
   const field = item.kind === "workbook" ? "workbook_version_id" : "submission_id";
   return [`finish-${item.kind}-upload`, {[field]:item.id}];
+}
+
+// Only a positive queue acknowledgement permits another automatic check.
+// Starting waits for temporary space. Finishing reuses the same record ID.
+// Neither operation sends file content and a network error is never replayed.
+export async function waitForTransfer(request, {
+  invoke, active, waiting, now = Date.now, random = Math.random,
+  sleep = ms => new Promise(resolve => setTimeout(resolve,ms)),
+}) {
+  const starting = request[0].startsWith("start-");
+  const until = now() + 120000;
+  const timeout = Error(starting ? "The upload hasn’t started. Your file is still selected. Try again in a few minutes." : "Unconfirmed");
+  for (let attempt = 0; active(); attempt++) {
+    const remaining = until - now();
+    if (remaining <= 0) throw timeout;
+    let timer;
+    const {data, error} = await Promise.race([
+      invoke(...request),
+      new Promise(resolve => { timer = setTimeout(() => resolve({error:timeout}), remaining); }),
+    ]).finally(() => clearTimeout(timer));
+    if (!active()) return null;
+    if (error) throw error;
+    if (data?.queued !== true) return data;
+    // If a session was allocated, asking to start again could create a duplicate.
+    if (starting && (data.staging_path || data.submission_id || data.workbook_version_id)) throw timeout;
+    if (attempt === 0) waiting();
+    const hint = Number.isFinite(data.retry_after) ? data.retry_after * 1000 : 0;
+    // Respect longer server delays. Stagger classmates who queued together.
+    const delay = Math.max(hint, Math.min(15000, 5000 + attempt * 2500)) + Math.floor(random() * 5000);
+    if (delay >= until - now() || attempt === 11) throw timeout;
+    await sleep(delay);
+  }
+  return null;
 }
 
 export function waitingFor(items, student, subject) {
@@ -103,7 +140,7 @@ export function showServices(panel, warning, health, escape, format) {
     warning.hidden = false;
     return;
   }
-  const {issues, googleIssues, rows, backup} = serviceReport(health);
+  const {issues, googleIssues, rows, backup, queued, retention} = serviceReport(health);
   const details = entries => `<dl>${entries.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>`;
   const alerts = items => items.length ? `<ul>${items.map(item=>`<li>${escape(item)}</li>`).join("")}</ul>` : "";
   panel.innerHTML = `<h3>Google services</h3>
@@ -111,6 +148,11 @@ export function showServices(panel, warning, health, escape, format) {
     ${details(rows)}
     <p class="portal-muted portal-small">Checks run without sending email. They cannot confirm inbox delivery.</p>
     ${alerts(googleIssues)}
+    ${queued || retention.length ? `<section aria-label="Submissions">
+      <h3>Student submissions</h3>
+      ${queued ? details([["Waiting to save",queued]]) : ""}
+      ${alerts(retention)}
+    </section>` : ""}
     ${backup ? `<section aria-label="Recovery">
       <h3>Encrypted backups</h3>
       <p class="portal-muted portal-small">Daily backup · ${backup.checked ? "Last checked " + escape(format(backup.checked,true)) : "Waiting for first check"}</p>

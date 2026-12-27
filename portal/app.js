@@ -1,4 +1,4 @@
-import { finishRequest, waitingFor, showServices } from "./transfer-status.js?v=upload-capacity-1";
+import { finishRequest, waitForTransfer, waitingFor, showServices } from "./transfer-status.js?v=queue-1";
 import { staffStep, showStaffStep } from "./staff-mfa.js?v=1";
 import { taskBell } from "./pending-tasks.js?v=flowers-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
@@ -42,6 +42,8 @@ const state = {
   templates: [],
   myVersions: [],
   submissions: [],
+  subjectCounts: null,
+  staffPage: null,
   comments: [],
   openSubject: null,
   selectedSubmission: null,
@@ -499,7 +501,7 @@ function clearWorkspace() {
   closePortalPdf();
   Object.assign(state, {
     session: null, user: null, profile: null, templates: [], myVersions: [],
-    submissions: [], comments: [], openSubject: null, selectedSubmission: null,
+    submissions: [], subjectCounts: null, staffPage: null, comments: [], openSubject: null, selectedSubmission: null,
     dashboardNotice: null, authMode: "sign-in",
   });
 }
@@ -642,6 +644,44 @@ function setWorkbooks(versions) {
   state.myVersions = isStaff() ? versions.filter(row => row.uploaded_by === state.profile.id) : [];
 }
 
+// Staff only need eight subject totals until they open a subject. Student
+// dashboards still load the signed-in pupil's own history and feedback.
+async function submissionSummary(profile) {
+  if (profile.role === "student") return dashboardSubmissions(profile);
+  const {data,error} = await supabase.rpc("portal_subject_counts");
+  // Older deployments can still serve the full, paginated subject list.
+  if (error?.code === "PGRST202" || error?.code === "42883") return dashboardSubmissions(profile);
+  if (error || !Array.isArray(data)) return {error:error || Error("Could not load submission totals.")};
+  const counts = new Map(data.map(row => [row.subject_slug, {
+    total:Number(row.total), active:Number(row.active), reviewed:Number(row.reviewed),
+  }]));
+  return {data:[],counts};
+}
+
+const staffPageSize = 60;
+async function readStaffPage(slug, term = "", offset = 0, targetId = null) {
+  const bySubject = () => supabase.from("submissions")
+    .select("id,subject_slug,submitted_at,status,student_display_name,school,class_level,section,original_filename,byte_size,drive_file_id,pdf_removed_at,pdf_removal_pending")
+    .eq("subject_slug",slug).neq("status","uploading");
+  const query = bySubject().order("submitted_at",{ascending:false}).order("id",{ascending:false});
+  if (term) query.ilike("student_display_name","%" + term.replace(/[\\%_*]/g, "\\$&") + "%");
+  // Request one extra row to decide whether to show Next without a count.
+  const {data,error} = await query.range(offset,offset+staffPageSize);
+  if (error || !data) throw Error("Could not load submissions.");
+  const rows = data.slice(0,staffPageSize);
+  let target = null;
+  if (targetId) {
+    target = rows.find(row => row.id === targetId);
+    if (!target) {
+      // The bell can refer to a submission much older than the first page.
+      const exact = await bySubject().eq("id",targetId).maybeSingle();
+      if (exact.error) throw Error("Could not load the selected submission.");
+      target = exact.data;
+    }
+  }
+  return {rows,target,term,offset,next:data.length>staffPageSize};
+}
+
 // Unfinished PDFs have a separate recovery panel. Avoid the Data API's row
 // limit hiding earlier pupils' work when a class has many rounds of revisions.
 async function dashboardSubmissions(profile) {
@@ -682,7 +722,7 @@ async function loadDashboard(task = null) {
   app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Loading your subjects…</section>`;
   const [templatesResult, submissionsResult] = await Promise.all([
     workbookQuery(),
-    dashboardSubmissions(profile),
+    submissionSummary(profile),
   ]);
   if (profile !== state.profile) return;
   if (templatesResult.error || submissionsResult.error) {
@@ -690,10 +730,13 @@ async function loadDashboard(task = null) {
   }
   setWorkbooks(templatesResult.data || []);
   state.submissions = submissionsResult.data || [];
+  state.subjectCounts = submissionsResult.counts || null;
+  state.staffPage = null;
   void retryStagingCleanup(profile);
   state.openSubject = null;
   state.selectedSubmission = null;
   if (task?.kind && subjectBySlug(task.subject)) {
+    if (state.subjectCounts && task.kind === "submission") return openSubject(task.subject,task);
     const version = state.templates.find(row => row.subject_slug === task.subject);
     const row = state.submissions.find(item => item.id === task.submission && item.subject_slug === task.subject);
     const student = profile.role === "student";
@@ -759,12 +802,13 @@ function subjectSubmissions(subject) {
 
 function subjectCard(subject) {
   const template = state.templates.find(row => row.subject_slug === subject.slug);
-  const submissions = subjectSubmissions(subject);
-  const active = submissions.filter(hasPdf);
+  const submissions = state.subjectCounts ? [] : subjectSubmissions(subject);
+  const count = state.subjectCounts?.get(subject.slug);
+  const active = count?.active ?? submissions.filter(hasPdf).length;
   const latest = submissions[0];
   const status = template ? "Workbook available" : "No workbook yet";
   const studentInfo = latest ? (hasPdf(latest) ? `${latest.status === "reviewed" ? "Reviewed" : latest.status === "needs_revision" ? "Needs revision" : "Submitted"} · ${formatDate(latest.submitted_at)}` : "View past feedback") : "";
-  const staffInfo = active.length ? plural(active.length, "student PDF") : submissions.length ? "View past feedback" : "";
+  const staffInfo = active ? plural(active, "student PDF") : (count?.total ?? submissions.length) ? "View past feedback" : "";
   const detail = isStaff() ? staffInfo : studentInfo;
   return `<button type="button" class="portal-subject-card" data-open-subject="${subject.slug}" style="--portal-subject:${subject.color};--portal-subject-pale:${subject.pale};">
     <span class="portal-subject-icon" aria-hidden="true">${subject.mark}</span>
@@ -775,7 +819,9 @@ function subjectCard(subject) {
 
 function mentorDashboard() {
   const current = state.submissions.filter(row => row.status !== "uploading" && hasPdf(row));
-  const reviewed = current.filter(row => row.status === "reviewed").length;
+  const sum = field => [...state.subjectCounts.values()].reduce((n,row) => n+row[field],0);
+  const active = state.subjectCounts ? sum("active") : current.length;
+  const reviewed = state.subjectCounts ? sum("reviewed") : current.filter(row => row.status === "reviewed").length;
   return `
     ${canDesignWorkbooks() ? `<section class="portal-panel portal-dashboard-toolbar portal-studio-entry" aria-labelledby="portal-studio-title">
       <div>
@@ -787,7 +833,7 @@ function mentorDashboard() {
     <section aria-labelledby="subject-list-title">
       <div class="portal-dashboard-toolbar">
         <div><h2 id="subject-list-title">Workbooks and student submissions</h2>
-        <p class="portal-muted portal-small">${plural(state.templates.length, "workbook")} available · ${plural(current.length, "student PDF")} · ${reviewed} reviewed</p></div>
+        <p class="portal-muted portal-small">${plural(state.templates.length, "workbook")} available · ${plural(active, "student PDF")} · ${reviewed} reviewed</p></div>
       </div>
       <div class="portal-subject-grid">${SUBJECTS.map(subjectCard).join("")}</div>
     </section>
@@ -836,9 +882,24 @@ function mentorDashboard() {
 async function openSubject(slug, task = null) {
   const subject = subjectBySlug(slug);
   if (!subject) return;
+  if (state.subjectCounts) {
+    const profile = state.profile;
+    app.innerHTML = '<section class="portal-loading" role="status">Loading student submissions…</section>';
+    const loading = app.firstElementChild;
+    const page = await readStaffPage(slug, "", 0, task?.submission).catch(() => null);
+    if (profile !== state.profile || !loading.isConnected) return;
+    if (!page || (task && (!page.target || page.target.status !== "submitted" || !hasPdf(page.target)))) {
+      state.dashboardNotice = page
+        ? {message:"This task has changed or is already complete. Check Pending tasks for the latest list."}
+        : {type:"error",message:"Couldn’t load this subject. Please try opening it again."};
+      return renderDashboard();
+    }
+    state.staffPage = {...page,drafts:new Map()};
+    state.submissions = page.rows;
+  }
   state.openSubject = subject;
   const records = subjectSubmissions(subject);
-  state.selectedSubmission = (task?.submission && records.find(row => row.id === task.submission)) || records.find(hasPdf) || records[0] || null;
+  state.selectedSubmission = state.staffPage?.target || (task?.submission && records.find(row => row.id === task.submission)) || records.find(hasPdf) || records[0] || null;
   state.comments = state.selectedSubmission ? null : [];
   renderSubject();
   if (task) {
@@ -881,19 +942,7 @@ function renderSubject() {
   document.querySelectorAll("[data-pdf-kind]").forEach(button => {
     button.addEventListener("click", () => openDrivePdf(button.dataset.pdfKind, button.dataset.pdfId, button.dataset.pdfAction === "download"));
   });
-  document.querySelectorAll("[data-open-submission]").forEach(button => button.addEventListener("click", () => {
-    const submission = subjectSubmissions(subject).find(item => item.id === button.dataset.openSubmission);
-    if (!submission || app.querySelector("button[type=submit]:disabled")) return;
-    if (state.selectedSubmission !== submission) {
-      state.selectedSubmission.draftComment = document.querySelector("#comment-body").value;
-      state.selectedSubmission = submission;
-      state.comments = null;
-      renderSubject();
-      document.querySelector("#comment-body").value = submission.draftComment || "";
-      loadComments(submission.id);
-    }
-    document.querySelector("#feedback-title").focus();
-  }));
+  bindSubmissionList(subject);
   bindSubjectActions(subject);
   void readTransfers(subject);
   bindUploadControls(subject, student);
@@ -905,9 +954,86 @@ function renderSubject() {
   }
 }
 
+function bindSubmissionList(subject) {
+  if (state.staffPage) bindStaffPages(subject);
+  document.querySelectorAll("[data-open-submission]").forEach(button => button.addEventListener("click", () => {
+    const submission = subjectSubmissions(subject).find(item => item.id === button.dataset.openSubmission);
+    if (!submission || app.querySelector("button[type=submit]:disabled")) return;
+    if (state.selectedSubmission !== submission) {
+      if (state.selectedSubmission) {
+        const draft = document.querySelector("#comment-body").value;
+        if (state.staffPage) {
+          if (draft) state.staffPage.drafts.set(state.selectedSubmission.id,draft);
+          else state.staffPage.drafts.delete(state.selectedSubmission.id);
+        } else state.selectedSubmission.draftComment = draft;
+      }
+      state.selectedSubmission = submission;
+      state.comments = null;
+      renderSubject();
+      document.querySelector("#comment-body").value = state.staffPage?.drafts.get(submission.id) || submission.draftComment || "";
+      loadComments(submission.id);
+    }
+    document.querySelector("#feedback-title").focus();
+  }));
+}
+
+function staffPageControls() {
+  const {term,offset,next,rows} = state.staffPage;
+  return `<form id="submission-search" class="portal-button-row" role="search">
+      <input type="search" name="student" value="${escapeHtml(term)}" placeholder="Student name" aria-label="Student name" maxlength="100" style="flex:1;min-width:8rem;min-height:44px">
+      <button type="submit" class="portal-button portal-secondary">Search</button>
+      ${term ? '<button type="button" class="portal-link-button" data-page="clear">Clear</button>' : ""}
+    </form>
+    ${offset || next ? `<div class="portal-button-row">
+      <button type="button" class="portal-link-button" data-page="previous" ${offset ? "" : "disabled"}>← Previous</button>
+      <span class="portal-small">${offset+1}–${offset+rows.length}</span>
+      <button type="button" class="portal-link-button" data-page="next" ${next ? "" : "disabled"}>Next →</button>
+    </div>` : ""}
+    <p id="submission-page-status" class="portal-form-message" role="status"></p>`;
+}
+
+function bindStaffPages(subject) {
+  const form = document.querySelector("#submission-search");
+  const profile = state.profile;
+  const {term,offset} = state.staffPage;
+  const message = document.querySelector("#submission-page-status");
+  const buttons = document.querySelectorAll("[data-page]");
+  const load = async (search,start) => {
+    if (!form.isConnected || profile !== state.profile || app.querySelector("button[type=submit]:disabled")) return;
+    setFormBusy(form,true,"Loading…");
+    for (const button of buttons) button.disabled = true;
+    const page = await readStaffPage(subject.slug,search,start).catch(() => null);
+    if (!form.isConnected || profile !== state.profile) return;
+    setFormBusy(form,false);
+    for (const button of buttons) button.disabled = button.dataset.page === "previous" ? !offset
+      : button.dataset.page === "next" && !state.staffPage.next;
+    if (!page || (start && !page.rows.length)) {
+      setMessage(message, page ? "There are no more submissions." : "Couldn’t load submissions. Please try again.", "error");
+      return;
+    }
+    // Replace just the list. Preserve pending uploads, comments and keyboard focus.
+    state.staffPage = {...page,drafts:state.staffPage.drafts};
+    state.submissions = page.rows;
+    document.querySelector("#submission-list").outerHTML = submissionList(subject,false);
+    bindSubmissionList(subject);
+    const target = document.querySelector("[data-open-submission]") || document.querySelector("#submission-search input");
+    target?.focus();
+  };
+  form.addEventListener("submit",event => {
+    event.preventDefault();
+    void load(form.elements.student.value.trim(),0);
+  });
+  for (const button of buttons) button.addEventListener("click",() => {
+    const action = button.dataset.page;
+    if (action === "clear") void load("",0);
+    else void load(term,offset + (action === "next" ? staffPageSize : -staffPageSize));
+  });
+}
+
 function submissionList(subject, student) {
   const records = subjectSubmissions(subject);
-  return `<article class="portal-panel"><h2>${student ? "My submitted work" : "Student submissions"}</h2>
+  return `<article id="submission-list" class="portal-panel"><h2>${student ? "My submitted work" : "Student submissions"}</h2>
+    ${state.staffPage ? staffPageControls() : ""}
     ${records.length ? `<p class="portal-muted portal-small">Choose a submission to read or leave feedback.</p>
       <div class="portal-submission-list">${records.map(row => {
         const name = escapeHtml(row.original_filename || "Completed workbook.pdf");
@@ -919,7 +1045,7 @@ function submissionList(subject, student) {
           </span>
           ${hasPdf(row) ? statusPill(row.status) : '<span class="portal-pill">PDF removed</span>'}
         </button>`;
-      }).join("")}</div>` : '<p class="portal-muted portal-small">No submissions yet.</p>'}
+      }).join("")}</div>` : `<p class="portal-muted portal-small">${state.staffPage?.term ? "No matching students." : "No submissions yet."}</p>`}
     ${student ? '<div id="my-pdfs"></div>' : ""}
   </article>`;
 }
@@ -1110,6 +1236,7 @@ async function postComment(event) {
   await loadComments(state.selectedSubmission.id);
   if (!form.isConnected) return;
   delete state.selectedSubmission.draftComment;
+  state.staffPage?.drafts.delete(state.selectedSubmission.id);
   renderSubject();
 }
 
@@ -1120,6 +1247,7 @@ async function markReviewed(submissionId) {
   if (current) current.status = "reviewed";
   void bell.refresh();
   if (state.selectedSubmission?.id !== submissionId) return;
+  state.selectedSubmission.status = "reviewed";
   const draft = document.querySelector("#comment-body")?.value;
   renderSubject();
   if (draft) document.querySelector("#comment-body").value = draft;
@@ -1164,9 +1292,9 @@ function drawTransfers(panel, profile, subject, items) {
     setMessage(message, "Checking your saved PDF…");
     blockTransfer(form, true);
     try {
-      await finishTransfer(item, profile, panel);
+      await finishTransfer(item, profile, panel, message);
     } catch (error) {
-      if (panel.isConnected) setMessage(message, saveError(error), "error");
+      if (panel.isConnected && profile === state.profile) setMessage(message, saveError(error), "error");
     } finally {
       if (form.isConnected) blockTransfer(form, false);
     }
@@ -1183,22 +1311,18 @@ function saveError(error) {
   const detail = String(error?.message || "");
   if (/already being saved/i.test(detail)) return "Your PDF is already being saved. Wait a moment and refresh to check it. You don’t need to upload it again.";
   if (/newer workbook|has been removed|not valid|not found/i.test(detail)) return detail + " Refresh to see the current files.";
-  return "Saving is still unconfirmed. Keep your original and try again later. If this continues, contact the contest organiser.";
+  return "We couldn’t confirm the save yet. Keep your original and choose Retry saving in a few minutes. You don’t need to upload again.";
 }
 
-async function finishTransfer(item, profile, panel) {
-  if (profile !== state.profile) return;
-  // Stop waiting on a stalled phone connection. A retry uses the same ID
-  // even if the server finishes after this browser stops waiting.
-  let timer;
-  const {data,error} = await Promise.race([
-    invokeFunction(...finishRequest(item)),
-    new Promise(resolve => { timer = setTimeout(() => resolve({error:Error("Unconfirmed")}), 120000); }),
-  ]).finally(() => clearTimeout(timer));
-  if (error || !(item.kind === "submission" ? data?.submitted : data?.published)) throw error || Error("Unconfirmed");
-  if (profile !== state.profile) return;
+async function finishTransfer(item, profile, panel, message) {
+  const active = () => panel.isConnected && profile === state.profile;
+  const data = await waitForTransfer(finishRequest(item), {
+    invoke:invokeFunction, active,
+    waiting:() => setMessage(message, "Your PDF is in line. We have a temporary copy and will check again automatically. Keep your original until the portal confirms the save."),
+  });
+  if (!active()) return;
+  if (!(item.kind === "submission" ? data?.submitted : data?.published)) throw Error("Unconfirmed");
   void bell.refresh();
-  if (!panel.isConnected) return;
   await loadDashboard();
   if (profile === state.profile && !state.openSubject && document.querySelector("[data-open-subject]")) {
     await openSubject(item.subject);
@@ -1229,20 +1353,27 @@ async function submitPortalPdf(event, subject, student) {
     if (validation) return setMessage(message, validation, "error");
     if (!form.isConnected || profile !== state.profile) return;
     progress.classList.add("active");
-    setMessage(message, "Uploading your PDF…");
-    const started = await invokeFunction(`start-${kind}-upload`, {
+    setMessage(message, "Preparing your upload…");
+    const started = await waitForTransfer([`start-${kind}-upload`, {
       subject_slug: subject.slug, original_filename:file.name, byte_size:file.size, mime_type:file.type || "application/pdf",
+    }], {
+      invoke:invokeFunction,
+      active:() => form.isConnected && profile === state.profile,
+      waiting:() => setMessage(message, "Waiting for upload space. Your PDF is still on your device. Keep this page open and the upload will start when space is available."),
     });
-    if (started.error) throw started.error;
-    if (profile !== state.profile) return;
-    await putStagingPdf(started.data.staging_path, file, percent => updateProgress(progress, percent));
-    pending = {id:student ? started.data.submission_id : started.data.workbook_version_id, kind, name:file.name, subject:subject.slug};
+    if (profile !== state.profile || !form.isConnected) return;
+    const id = student ? started?.submission_id : started?.workbook_version_id;
+    if (!started?.staging_path || !id) throw Error("The upload could not start. Please try again.");
+    setMessage(message, "Uploading your PDF…");
+    await putStagingPdf(started.staging_path, file, percent => updateProgress(progress, percent));
+    if (profile !== state.profile || !form.isConnected) return;
+    pending = {id, kind, name:file.name, subject:subject.slug};
+    panel.dataset.local = "true";
     setMessage(message,"PDF received. Confirming the save…");
-    await finishTransfer(pending, profile, panel);
+    await finishTransfer(pending, profile, panel, message);
   } catch (error) {
     if (profile !== state.profile || !form.isConnected) return;
     if (pending) {
-      panel.dataset.local = "true";
       drawTransfers(panel,profile,subject,[pending]);
       form.reset();
       form.querySelector(`#${prefix}-file-name`).textContent = "";
@@ -1325,8 +1456,8 @@ function pdfActions(kind, row) {
 
 function openDrivePdf(kind, id, downloadOnly = false) {
   const workbook = kind === "workbook";
-  const row = (workbook ? [...state.templates, ...state.myVersions] : state.submissions)
-    .find(item => item.id === id && hasPdf(item));
+  const row = (workbook ? [...state.templates, ...state.myVersions] : [state.selectedSubmission, ...state.submissions])
+    .find(item => item?.id === id && hasPdf(item));
   if (!row || !state.profile) return;
   const param = workbook ? "workbook_version_id" : "submission_id";
   const subject = SUBJECTS.find(s => s.slug === row.subject_slug)?.label;

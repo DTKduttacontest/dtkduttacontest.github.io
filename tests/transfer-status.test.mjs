@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {serviceReport, waitingFor, finishRequest, showServices} from "../portal/transfer-status.js";
+import {serviceReport, waitingFor, finishRequest, waitForTransfer, showServices} from "../portal/transfer-status.js";
 const now = Date.parse("2026-12-27T16:00:00Z");
 const ready = {checked:new Date(now).toISOString(),drive:"ready",approvals:"reachable",studio:"apps_script",mailChecked:new Date(now).toISOString()};
 const ago = hours => new Date(now - hours * 3600000).toISOString();
@@ -118,7 +118,7 @@ for (const student of [true,false]) test((student?"student":"mentor")+" can reco
     s.includes("file-name")||s.includes("message")?message:input,reset(){input.files=[];}};
   const panel={isConnected:true,dataset:{},querySelectorAll:()=>[retry],querySelector:()=>message,scrollIntoView(){}};
   const document={querySelector:s=>s==="#transfer-list"?panel:s==="[data-open-subject]"?null:form,querySelectorAll:()=>[retry]};
-  const ctx={state,document,finishRequest,waitingFor,subjectBySlug:()=>({label:"History"}),escapeHtml:String,formatDate:String,
+  const ctx={state,document,finishRequest,waitingFor,waitForTransfer,subjectBySlug:()=>({label:"History"}),escapeHtml:String,formatDate:String,
     humanError:String,validatePdf:async()=>"",setFormBusy:(_,v)=>submit.disabled=v,setMessage:(el,m)=>el.textContent=m,
     putStagingPdf:async()=>calls.push("TUS"),bell:{refresh(){}},loadDashboard:async()=>{form.isConnected=false;panel.isConnected=false;},
     invokeFunction:async(name,body)=>{
@@ -175,4 +175,123 @@ test("background cleanup selects only the signed-in uploader's completed PDFs",a
     assert.deepEqual(calls,[student?["finish-submission-upload",{submission_id:"done",cleanup_only:true}]:
       ["finish-workbook-upload",{workbook_version_id:"done",cleanup_only:true}]]);
   }
+});
+
+test("pending student copies and retention reviews are separate from Google health",t=>{
+  t.mock.method(Date,"now",()=>now);
+  const panel={isConnected:true},warning={isConnected:true,querySelector:()=>({})};
+  const health={...ready,queued_submissions:83,retention_due:2};
+  showServices(panel,warning,health,String,String);
+  assert.match(panel.innerHTML,/Student submissions[\s\S]*Waiting to save<\/dt><dd>83<\/dd>[\s\S]*2 submissions at least three years old/);
+  assert.match(warning.innerHTML,/No automatic deletion/);
+  assert.deepEqual(serviceReport(health,now).googleIssues,[]);
+  showServices(panel,warning,{...health,retention_due:0},String,String);
+  assert.equal(warning.hidden,true);
+  assert.match(panel.innerHTML,/Waiting to save/);
+  showServices(panel,warning,{...ready,retention_due:"<unsafe>",queued_submissions:-1},String,String);
+  assert.doesNotMatch(panel.innerHTML,/Waiting to save|automatic deletion|<unsafe>/);
+});
+
+for (const kind of ["submission","workbook"]) {
+  for (const phase of ["start","finish"]) test(kind+" "+phase+" checks only queued work, respects retry_after and stops on navigation",async()=>{
+    let clock=0, current=true;
+    const calls=[],delays=[],waiting=[];
+    const request=phase==="start" ? ["start-"+kind+"-upload",{subject_slug:"history"}] : finishRequest({kind,id:"original-id"});
+    const options={
+      active:()=>current,waiting:()=>waiting.push(clock),now:()=>clock,random:()=>0.25,
+      sleep:async ms=>{delays.push(ms);clock+=ms;},
+      invoke:async(...args)=>{
+        calls.push(args);
+        return calls.length<=2 ? {data:{queued:true,retry_after:15}} : {data:{ok:true}};
+      },
+    };
+    assert.deepEqual(await waitForTransfer(request,options),{ok:true});
+    assert.deepEqual(calls,[request,request,request]);
+    assert.deepEqual(delays,[16250,16250]);
+    assert.deepEqual(waiting,[0]);
+    calls.length=0;
+    assert.equal(await waitForTransfer(request,{...options,sleep:async()=>{current=false;}}),null);
+    assert.equal(calls.length,1);
+    current=true;
+    calls.length=0;
+    await assert.rejects(waitForTransfer(request,{...options,invoke:async()=>{calls.push("failed");return {error:Error("network")};}}),/network/);
+    assert.deepEqual(calls,["failed"]);
+    let polls=0;
+    await assert.rejects(waitForTransfer(request,{...options,invoke:async()=>{
+      polls++;return {data:{queued:true,retry_after:15}};
+    }}),phase==="start"?/hasn’t started/:/Unconfirmed/);
+    assert.equal(polls,8);
+  });
+
+  test(kind+" upload waits for space, stages once and checks the same temporary PDF",async()=>{
+    const student=kind==="submission",field=student?"submission_id":"workbook_version_id";
+    const profile={role:student?"student":"mentor",id:"owner"},subject={slug:"history"};
+    const state={profile,openSubject:subject},calls=[],messages=[];
+    const file={name:"synthetic.pdf",size:100,type:"application/pdf"};
+    const input={files:[file]},button={disabled:false},message={},progress={classList:{add(){},remove(){}}};
+    const panel={isConnected:true,dataset:{}};
+    const form={isConnected:true,querySelector:s=>s.includes("progress")?progress:s.includes("button")?button:s.includes("message")?message:input};
+    const document={querySelector:s=>s==="#transfer-list"?panel:null,querySelectorAll:()=>[]};
+    const ctx={state,document,finishRequest,validatePdf:async()=>"",setFormBusy:(_,busy)=>button.disabled=busy,
+      setMessage:(_,text)=>messages.push(text),bell:{refresh(){}},loadDashboard:async()=>{form.isConnected=false;panel.isConnected=false;},
+      waitForTransfer:(req,opt)=>waitForTransfer(req,{...opt,sleep:async()=>{}}),
+      putStagingPdf:async(path,body)=>{assert.equal(path,"private");assert.equal(body,file);calls.push("TUS");},
+      invokeFunction:async(name,body)=>{
+        calls.push(name);
+        if (name.startsWith("finish")) assert.deepEqual(body,{[field]:"id"});
+        if (calls.length===1 || calls.length===4) return {data:{queued:true,retry_after:15}};
+        if (calls.length===2) return {data:{staging_path:"private",[field]:"id"}};
+        return {data:student?{submitted:true}:{published:true}};
+      }};
+    const send=Function(...Object.keys(ctx),flow+"\nreturn submitPortalPdf;")(...Object.values(ctx));
+    await send({preventDefault(){},currentTarget:form},subject,student);
+    const start="start-"+kind+"-upload",finish="finish-"+kind+"-upload";
+    assert.deepEqual(calls,[start,start,"TUS",finish,finish]);
+    assert.match(messages.join(" "),/still on your device.*Uploading your PDF.*temporary copy/);
+  });
+}
+
+test("staff dashboards request counts only and an older deployment still loads the previous view",async()=>{
+  const source=app.slice(app.indexOf("async function submissionSummary("),app.indexOf("const staffPageSize"));
+  let calls=0,fallbacks=0;
+  const build=result=>Function("supabase","dashboardSubmissions",source+"\nreturn submissionSummary;")(
+    {rpc:async name=>{calls++;assert.equal(name,"portal_subject_counts");return result;}},
+    async()=>{fallbacks++;return {data:["own"]};});
+  const summary=build({data:[{subject_slug:"history",total:"1500",active:1488,reviewed:1000}]});
+  assert.deepEqual(await summary({role:"student"}),{data:["own"]});
+  assert.equal(calls,0);
+  const staff=await summary({role:"mentor"});
+  assert.deepEqual(staff.counts.get("history"),{total:1500,active:1488,reviewed:1000});
+  assert.equal(staff.data.length,0);
+  assert.deepEqual(await build({error:{code:"PGRST202"}})({role:"admin"}),{data:["own"]});
+  assert.equal((await build({error:{code:"42501"}})({role:"admin"})).error.code,"42501");
+  assert.equal(fallbacks,2);
+});
+
+test("large staff histories request bounded pages, allow name search and open distant bell targets exactly",async()=>{
+  const source=app.slice(app.indexOf("const staffPageSize"),app.indexOf("async function dashboardSubmissions("));
+  const ranges=[],searches=[],subjects=[],ids=[];
+  const supabase={from(name){
+    assert.equal(name,"submissions");
+    let target;
+    return {
+      select(fields){assert.doesNotMatch(fields,/drive_path|staging_path|\*/);return this;},
+      neq(c,v){assert.deepEqual([c,v],["status","uploading"]);return this;},
+      eq(c,v){if(c==="subject_slug") subjects.push(v);else {assert.equal(c,"id");target=v;}return this;},
+      ilike(c,v){searches.push([c,v]);return this;},order(){return this;},
+      async maybeSingle(){ids.push(target);return {data:{id:target}};},
+      async range(start,end){ranges.push([start,end]);return {data:Array.from({length:end-start+1},(_,i)=>({id:String(start+i)}))};}
+    };
+  }};
+  const read=Function("supabase",source+"\nreturn readStaffPage;")(supabase);
+  const page=await read("history","",0,"89999");
+  assert.equal(page.rows.length,60);
+  assert.equal(page.target.id,"89999");
+  assert.equal(page.next,true);
+  assert.equal((await read("history","",60,"78")).target.id,"78");
+  await read("history","A_5%",0);
+  assert.deepEqual(searches,[["student_display_name","%A\\_5\\%%"]]);
+  assert.deepEqual(ranges,[[0,60],[60,120],[0,60]]);
+  assert.deepEqual(ids,["89999"]);
+  assert.deepEqual(subjects,Array(4).fill("history"));
 });
