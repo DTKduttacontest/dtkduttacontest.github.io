@@ -22,7 +22,7 @@ export function removalWarning(kind, row) {
   return "Students will see the newest remaining version. If none remains, they cannot submit new work until another workbook is uploaded. Existing submissions and comments will stay in the portal.";
 }
 
-export function mountUploadControls(panel, {profile, kind, rows, subject, describe, open, request, refresh}) {
+export function mountUploadControls(panel, {profile, kind, rows, subject, describe, open, download, request, refresh}) {
   const uploads = rows.filter(row => row.subject_slug === subject.slug && canRemovePdf(profile, kind, row));
   if (!uploads.length) return;
 
@@ -61,7 +61,10 @@ export function mountUploadControls(panel, {profile, kind, rows, subject, descri
       item.append(button);
       return button;
     };
-    if (hasPdf(row)) action("Open", () => open(kind, row.id));
+    if (hasPdf(row)) {
+      action("Open", () => open(kind, row.id));
+      if (download) action("Download", () => download(kind, row.id));
+    }
     const remove = action(row.pdf_removal_pending ? "Retry deletion" : "Delete PDF", () => {
       const dialog = document.createElement("dialog");
       dialog.className = "portal-modal";

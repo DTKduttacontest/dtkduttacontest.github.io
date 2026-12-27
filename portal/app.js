@@ -1,5 +1,6 @@
 import { PORTAL_CONFIG } from "./portal-config.js";
-import { hasPdf, mountUploadControls } from "./upload-controls.js";
+import { hasPdf, mountUploadControls } from "./upload-controls.js?v=pdf-1";
+import { showPortalPdf, closePortalPdf } from "./pdf-reader.js?v=pdf-1";
 
 const SCHOOLS = [
   "St. Joseph's Bhagalpur",
@@ -674,9 +675,9 @@ async function openSubject(slug) {
   state.openSubject = subject;
   const records = subjectSubmissions(subject);
   state.selectedSubmission = records.find(hasPdf) || records[0] || null;
-  if (state.selectedSubmission) await loadComments(state.selectedSubmission.id);
-  else state.comments = [];
+  state.comments = state.selectedSubmission ? null : [];
   renderSubject();
+  if (state.selectedSubmission) await loadComments(state.selectedSubmission.id);
 }
 
 function renderSubject() {
@@ -692,10 +693,10 @@ function renderSubject() {
         <div>
           <h2>${template ? "Current workbook" : "No workbook yet"}</h2>
           <p class="portal-muted portal-small" style="overflow-wrap:anywhere">${template
-            ? `${escapeHtml(template.original_filename || "Workbook.pdf")} · Version ${template.version_number} · ${formatDate(template.uploaded_at)}`
+            ? `${escapeHtml(template.original_filename || "Workbook.pdf")}${template.byte_size ? ` · ${formatBytes(template.byte_size)}` : ""} · Version ${template.version_number} · ${formatDate(template.uploaded_at)}`
             : student ? "You can submit your work once a mentor uploads the workbook." : "Upload a PDF below to share it with students."}</p>
         </div>
-        ${template ? `<button class="portal-button" data-open-workbook="${template.id}" type="button">Open workbook</button>` : ""}
+        ${template ? pdfActions("workbook", template) : ""}
       </article>
       <div class="portal-subject-page" style="margin-top:1rem">
         <section>
@@ -706,25 +707,22 @@ function renderSubject() {
       </div>
     </div>`;
   document.querySelector("#back-dashboard").addEventListener("click", loadDashboard);
-  document.querySelectorAll("[data-open-workbook]").forEach(button => button.addEventListener("click", () => openDrivePdf("workbook", button.dataset.openWorkbook)));
-  let selection = 0;
-  document.querySelectorAll("[data-open-submission]").forEach(button => button.addEventListener("click", async () => {
+  document.querySelectorAll("[data-pdf-kind]").forEach(button => {
+    button.addEventListener("click", () => openDrivePdf(button.dataset.pdfKind, button.dataset.pdfId, button.dataset.pdfAction === "download"));
+  });
+  document.querySelectorAll("[data-open-submission]").forEach(button => button.addEventListener("click", () => {
     const submission = subjectSubmissions(subject).find(item => item.id === button.dataset.openSubmission);
     if (!submission || app.querySelector("button[type=submit]:disabled")) return;
-    const ticket = ++selection;
     if (state.selectedSubmission !== submission) {
-      // Switch the active conversation and the form together, after its comments arrive.
-      const comments = await readComments(submission.id);
-      if (!button.isConnected || ticket !== selection || app.querySelector("button[type=submit]:disabled")) return;
       state.selectedSubmission.draftComment = document.querySelector("#comment-body").value;
       state.selectedSubmission = submission;
-      state.comments = comments;
+      state.comments = null;
       renderSubject();
       document.querySelector("#comment-body").value = submission.draftComment || "";
+      loadComments(submission.id);
     }
     document.querySelector("#feedback-title").focus();
   }));
-  document.querySelectorAll("[data-view-submission]").forEach(button => button.addEventListener("click", () => openDrivePdf("submission", button.dataset.viewSubmission)));
   bindSubjectActions(subject);
   bindUploadControls(subject, student);
   const input = app.querySelector('input[type="file"]');
@@ -798,17 +796,19 @@ function feedbackPanel(student) {
     <h2 tabindex="-1" id="feedback-title">Feedback</h2>
     <p class="portal-muted portal-small" style="overflow-wrap:anywhere">
       ${student ? "" : `<strong>${escapeHtml(row.student_display_name)}</strong><br>`}
-      ${name} · ${formatDate(row.submitted_at, true)}
+      ${name}${hasPdf(row) && row.byte_size ? ` · ${formatBytes(row.byte_size)}` : ""} · ${formatDate(row.submitted_at, true)}
     </p>
     ${hasPdf(row) ? `<div class="portal-button-row">
-      <button class="portal-button portal-secondary" type="button" data-view-submission="${row.id}">${student ? "Open my PDF" : "Open submitted PDF"}</button>
+      ${pdfActions("submission", row)}
       ${student || row.status === "reviewed" ? "" : `<button class="portal-link-button" data-mark-reviewed="${row.id}" type="button">Mark reviewed</button>`}
     </div>` : '<p class="portal-muted portal-small">The PDF was removed. You can still read and add comments.</p>'}
-    ${renderComments()}${commentComposer()}
+    <div id="submission-comments">${renderComments()}</div>${commentComposer()}
   </article>`;
 }
 
 function renderComments() {
+  if (state.comments === null) return '<p class="portal-muted portal-small" role="status">Loading feedback…</p>';
+  if (state.comments === undefined) return '<p class="portal-muted portal-small" role="status">Feedback could not load. Reopen the subject to try again.</p>';
   if (!state.comments.length) return `<div class="portal-comment-list" style="margin-top:1rem;"><p class="portal-muted portal-small">No comments yet.</p></div>`;
   return `<div class="portal-comment-list" style="margin-top:1rem;">${state.comments.map((comment) => `<article class="portal-comment ${["mentor", "admin"].includes(comment.author_role) ? "is-mentor" : ""}"><div class="portal-comment-head"><strong>${escapeHtml(comment.author_display_name)} ${["mentor", "admin"].includes(comment.author_role) ? "(Mentor)" : ""}</strong><time datetime="${escapeHtml(comment.created_at)}">${formatDate(comment.created_at, true)}</time></div><p>${escapeHtml(comment.body)}</p></article>`).join("")}</div>`;
 }
@@ -847,6 +847,7 @@ function bindUploadControls(subject, student) {
     describe: row => student ? formatDate(row.submitted_at, true)
       : `Version ${row.version_number} · ${row.is_current ? "Current" : row.pdf_removal_pending ? "Removed" : "Archived"} · ${formatDate(row.uploaded_at)}`,
     open: openDrivePdf,
+    download: (kind, id) => openDrivePdf(kind, id, true),
     request: async body => {
       if (app.querySelector("button[type=submit]:disabled")) throw new Error("Wait for your upload or comment to finish first.");
       const { data } = await supabase.auth.getSession();
@@ -895,14 +896,21 @@ function bindUploadControls(subject, student) {
   });
 }
 
-async function readComments(submissionId) {
-  const { data, error } = await supabase.from("submission_comments").select("*").eq("submission_id", submissionId).order("created_at", { ascending: true });
-  return error ? [] : data || [];
-}
-
+// PDF actions are usable as soon as the subject renders. A late comments
+// response must never replace a different conversation or a draft in progress.
+let commentRequest = 0;
 async function loadComments(submissionId) {
-  const comments = await readComments(submissionId);
-  if (state.selectedSubmission?.id === submissionId) state.comments = comments;
+  const ticket = ++commentRequest;
+  let comments;
+  try {
+    const { data, error } = await supabase.from("submission_comments").select("*")
+      .eq("submission_id", submissionId).order("created_at", { ascending: true });
+    if (!error) comments = data || [];
+  } catch { /* Keep file actions and the comment composer available offline. */ }
+  if (ticket !== commentRequest || state.selectedSubmission?.id !== submissionId) return;
+  state.comments = comments;
+  const target = document.querySelector("#submission-comments");
+  if (target) target.innerHTML = renderComments();
 }
 
 async function postComment(event) {
@@ -1064,26 +1072,33 @@ function updateProgress(container, percent) {
   container.querySelector("span").style.width = `${Math.max(0, Math.min(percent, 100))}%`;
 }
 
-async function openDrivePdf(kind, id) {
-  if (!state.session) return;
-  const parameter = kind === "workbook" ? "workbook_version_id" : "submission_id";
-  const response = await fetch(`${functionBase}/get-drive-pdf?${parameter}=${encodeURIComponent(id)}`, {
-    headers: { Authorization: `Bearer ${state.session.access_token}` },
-  });
-  if (!response.ok) return alert("This PDF could not be opened. Please try again.");
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  openPdfModal(url, kind === "workbook" ? "Workbook PDF" : "Submitted PDF");
+function pdfActions(kind, row) {
+  const label = kind === "workbook" ? "workbook" : "submitted PDF";
+  const attrs = `data-pdf-kind="${kind}" data-pdf-id="${escapeHtml(row.id)}" aria-haspopup="dialog"`;
+  return `<span class="pdf-choices">
+    <button type="button" class="portal-button" ${attrs} data-pdf-action="download" aria-label="Download ${label}">
+      <svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download PDF
+    </button>
+    <button type="button" class="portal-button portal-secondary" ${attrs} data-pdf-action="preview" aria-label="Preview ${label}">Preview</button>
+  </span>`;
 }
 
-function openPdfModal(url, title) {
-  const modal = document.createElement("div");
-  modal.className = "portal-modal-backdrop";
-  modal.innerHTML = `<section class="portal-modal" role="dialog" aria-modal="true" aria-labelledby="pdf-title"><div class="portal-modal-head"><h2 id="pdf-title">${escapeHtml(title)}</h2><button type="button" class="portal-icon-button" aria-label="Close PDF reader">×</button></div><div class="portal-workbook-viewer"><iframe title="${escapeHtml(title)}" src="${url}"></iframe></div></section>`;
-  const close = () => { URL.revokeObjectURL(url); modal.remove(); };
-  modal.querySelector("button").addEventListener("click", close);
-  modal.addEventListener("click", (event) => { if (event.target === modal) close(); });
-  document.body.append(modal);
+function openDrivePdf(kind, id, downloadOnly = false) {
+  const workbook = kind === "workbook";
+  const row = (workbook ? [...state.templates, ...state.myVersions] : state.submissions)
+    .find(item => item.id === id && hasPdf(item));
+  if (!row || !state.profile) return;
+  const param = workbook ? "workbook_version_id" : "submission_id";
+  const subject = SUBJECTS.find(s => s.slug === row.subject_slug)?.label;
+  const title = (subject ? subject + " · " : "") + (workbook ? "Workbook" : "Submitted PDF");
+  const filename = (row.original_filename || (workbook ? "Workbook.pdf" : "Submission.pdf"))
+    .replace(/[\\/\x00-\x1f\x7f]/g, "_").replace(/(?:\.pdf)?$/i, ".pdf");
+  showPortalPdf({
+    title, filename, downloadOnly,
+    url: functionBase + "/get-drive-pdf?" + param + "=" + encodeURIComponent(id),
+    userId: state.profile.id, auth: supabase.auth, apiKey: PORTAL_CONFIG.supabaseAnonKey,
+    size: row.byte_size
+  });
 }
 
 async function handleMentorAction(action) {
@@ -1180,6 +1195,7 @@ function humanError(message = "") {
 }
 
 async function signOut() {
+  closePortalPdf();
   clearStudioRoute();
   await supabase.auth.signOut();
   state.session = null;
@@ -1211,6 +1227,7 @@ async function initialize() {
   } else if (session) await bootAuthenticated();
   else renderLanding();
   supabase.auth.onAuthStateChange((event, nextSession) => {
+    if (!nextSession || nextSession.user?.id !== state.profile?.id || event === "PASSWORD_RECOVERY") closePortalPdf();
     if (document.querySelector("#workbook-studio") &&
         (event === "SIGNED_OUT" || (nextSession?.user && nextSession.user.id !== state.profile?.id))) {
       state.profile = null;

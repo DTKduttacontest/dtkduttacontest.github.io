@@ -207,8 +207,6 @@ a { color: inherit; }
 #my-pdfs dialog h2 { font-size: 1.35rem; }
 #portal-remove-name { font-weight: 600; line-height: 1.45; }
 #feedback-title { scroll-margin-top: 1rem; }
-.portal-workbook-viewer { min-height: 460px; overflow: hidden; border: 1px solid var(--portal-line); border-radius: .65rem; background: #edf2f5; }
-.portal-workbook-viewer iframe { width: 100%; height: 460px; border: 0; }
 .portal-empty-viewer { min-height: 250px; display: grid; place-items: center; padding: 2rem; color: var(--portal-muted); text-align: center; line-height: 1.5; }
 .portal-upload-drop { padding: 1rem; border: 1px dashed #adbfbb; border-radius: .7rem; background: #f9fbfa; }
 .portal-upload-drop input[type="file"] { display: block; width: 100%; max-width: 100%; margin-top: .65rem; font-size: .87rem; }
@@ -279,7 +277,6 @@ a { color: inherit; }
   .portal-studio-entry { margin-bottom: 1.3rem; }
   .portal-subject-card { padding: .85rem; gap: .2rem .55rem; }
   .portal-admin-grid { grid-template-columns: 1fr; }
-  .portal-workbook-viewer, .portal-workbook-viewer iframe { min-height: 360px; height: 360px; }
 }
 @media (max-width: 520px) {
   .portal-subject-grid { grid-template-columns: minmax(0,1fr); gap: .55rem; }
@@ -308,4 +305,83 @@ a { color: inherit; }
   .portal-flowers { grid-template-columns: minmax(0,1fr); }
   .portal-flowers svg { display: none; }
   .portal-flowers .portal-link-button { grid-column: 1; }
+}
+
+/* Workbooks and submissions share the same private reader. */
+.pdf-choices { display: inline-flex; align-items: center; gap: .55rem; flex-wrap: wrap; max-width: 100%; }
+.pdf-choices .portal-button { white-space: nowrap; }
+.portal-pdf {
+  width: min(29rem, calc(100% - 1.5rem)); max-width: none; max-height: 94vh; max-height: 94dvh;
+  border: 0; border-radius: 14px; background: white; color: var(--portal-ink);
+  padding: 0; margin: auto; box-shadow: 0 20px 80px #0c243344;
+}
+.portal-pdf[open] { display: flex; flex-direction: column; }
+.portal-pdf::backdrop { background: rgba(15, 32, 45, .65); }
+.portal-pdf [hidden] { display: none !important; }
+body:has(.portal-pdf[open]) { overflow: hidden; }
+.portal-pdf.pdf-reading { width: min(64rem, 95vw); height: 94vh; height: 94dvh; }
+.pdf-head, .pdf-actions, .pdf-pages { display: flex; align-items: center; gap: .65rem; padding: 1rem 1.2rem; }
+.pdf-head { justify-content: space-between; color: var(--portal-ink); }
+.pdf-head > div { min-width: 0; }
+.pdf-head h2 { font-size: 1.03rem; line-height: 1.4; margin: 0; }
+.pdf-head p { font-size: .86rem; color: var(--portal-muted); margin: .12rem 0 0; overflow-wrap: anywhere; }
+.pdf-head .portal-icon-button { width: 44px; height: 44px; flex: none; font-size: 1.5rem; }
+.pdf-head .portal-icon-button:hover { background: var(--portal-teal-pale); }
+.pdf-reading .pdf-head { padding-block: .6rem; }
+.pdf-reading .pdf-head p { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.pdf-sheet {
+  position: relative; flex: 1 1 auto; min-height: 100px; min-width: 0; background: #d5dcdf;
+  padding: 10px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable both-edges;
+}
+.pdf-sheet canvas { display: block; background: white; box-shadow: 0 1px 5px #142d3e36; margin: auto; }
+.pdf-pages {
+  flex-wrap: wrap; justify-content: center; gap: 3px; padding: 5px 8px;
+  background: #233844; color: white; font-size: .86rem; font-variant-numeric: tabular-nums;
+}
+.pdf-pages button, .pdf-pages input {
+  height: 44px; min-width: 44px; padding: 0 6px; border-radius: 6px; border: 0;
+  background: transparent; color: inherit; font-size: 1.45rem; line-height: 1;
+}
+.pdf-pages button[data-fit] { font-size: .88rem; }
+.pdf-pages button:not(:disabled):hover { background: #ffffff22; }
+.pdf-pages button:disabled { opacity: .4; cursor: default; }
+.pdf-pages label { white-space: nowrap; }
+.pdf-pages input {
+  background: #152834; height: 34px; width: 3.1rem; min-width: 0;
+  font-size: 1rem; text-align: center; appearance: textfield; color-scheme: dark;
+}
+.pdf-pages input::-webkit-inner-spin-button, .pdf-pages input::-webkit-outer-spin-button { appearance: none; }
+.pdf-pages [data-out] { margin-left: 1rem; }
+.portal-pdf :is(button,a,input):focus-visible { outline: 2px solid var(--portal-teal); outline-offset: 1px; }
+.portal-pdf .pdf-pages :focus-visible { outline-color: white; outline-offset: -1px; }
+.pdf-info { font-size: .92rem; padding: 0 1.2rem; color: var(--portal-muted); line-height: 1.45; }
+.pdf-info:has([data-status]:empty) { display: none; }
+.pdf-info progress { display: block; width: 100%; height: .55rem; margin: .8rem 0 0; accent-color: var(--portal-teal); }
+.pdf-actions { justify-content: flex-end; flex-wrap: wrap; }
+.pdf-actions:not(:has(:not([hidden]))) { padding-block: .55rem; }
+.pdf-reading .pdf-actions { padding-block: .55rem; }
+.pdf-reading .pdf-info { padding-top: .55rem; font-size: .86rem; }
+.pdf-reading .pdf-info progress { margin-top: .3rem; }
+@media (max-width: 700px) {
+  .portal-current-workbook .pdf-choices { width: 100%; }
+  .portal-current-workbook .pdf-choices .portal-button, .pdf-choices .portal-button { flex: 1 1 auto; width: auto; }
+  .portal-pdf.pdf-reading { height: 100vh; height: 100dvh; width: 100%; max-height: 100dvh; border-radius: 0; }
+  .pdf-reading .pdf-head { padding: max(.45rem, env(safe-area-inset-top)) .8rem .45rem; }
+  .pdf-head p { font-size: .8rem; }
+  .pdf-head h2 { font-size: .96rem; }
+  .pdf-reading .pdf-actions { padding: .5rem .75rem max(.5rem, env(safe-area-inset-bottom)); }
+  .pdf-actions .portal-button { flex: 1 1 auto; }
+  .pdf-pages { padding: 4px; gap: 0; }
+  .pdf-pages [data-out] { margin-left: .25rem; }
+  .pdf-label { display: none; }
+}
+@media (max-width: 350px) {
+  .pdf-pages button { min-width: 38px; padding-inline: 4px; }
+  .pdf-pages input { width: 2.4rem; }
+  .pdf-choices .portal-button { padding: .65rem .75rem; }
+}
+@media (orientation: landscape) and (max-height: 525px) {
+  .pdf-reading .pdf-head { padding-block: .2rem; }
+  .pdf-reading .pdf-head p { display: none; }
+  .pdf-reading .pdf-actions { padding-block: .2rem; }
 }
