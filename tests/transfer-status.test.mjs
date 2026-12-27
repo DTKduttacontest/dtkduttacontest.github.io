@@ -35,6 +35,28 @@ test("unfinished, failed, capacity-limited and interrupted backups remain visibl
   assert.match(backupReport({status:"running",last_complete:null}).issues.join(" "),/No fully verified/);
 });
 
+test("backup and temporary upload space trigger one advance warning below 180 MiB",()=>{
+  const limit=180*1024*1024;
+  const report=(free_bytes,staging_free_bytes)=>backupReport({free_bytes,staging_free_bytes});
+  assert.deepEqual(report(limit,limit).issues,[]);
+  const low=report(limit-1,limit);
+  assert.equal(low.backup.status,"Complete");
+  assert.equal(low.backup.space,"179 MiB");
+  assert.deepEqual(low.googleIssues,[]);
+  assert.match(low.issues[0],/180 MiB.*encrypted backups.*before the next deadline/);
+  assert.match(report(limit,0).issues[0],/180 MiB.*temporary uploads/);
+  const both=report(0,1);
+  assert.equal(both.issues.length,1);
+  assert.match(both.issues[0],/Encrypted backups and temporary uploads/);
+  assert.equal(both.backup.space,"0 MiB");
+  assert.equal(report(1,limit).backup.space,"Under 1 MiB");
+  for(const invalid of [undefined,null,-1,"private-path",0.5,Infinity]){
+    const result=report(invalid,invalid);
+    assert.deepEqual(result.issues,[]);
+    assert.equal(result.backup.space,null);
+  }
+});
+
 test("the administration panel separates recovery results, hides private metadata and clears recovered warnings",t=>{
   t.mock.method(Date,"now",()=>now);
   const button={},details={open:false};
@@ -52,7 +74,12 @@ test("the administration panel separates recovery results, hides private metadat
   assert.equal(panel.focused,true);
   render({...ready,backup:{...complete,status:"private-id",verified:"secret-file",last_check:"private-location"}});
   assert.doesNotMatch(panel.innerHTML+warning.innerHTML,/secret-file|private-id|private-location/);
+  render({...ready,backup:{...complete,free_bytes:311*1024*1024,staging_free_bytes:0}});
+  assert.match(panel.innerHTML,/Encrypted backups[\s\S]*Backup space left<\/dt><dd>311 MiB/);
+  assert.match(warning.innerHTML,/temporary uploads/);
+  assert.equal(warning.hidden,false);
   render({...ready,backup:complete});
+  assert.doesNotMatch(panel.innerHTML,/Backup space left|temporary uploads/);
   assert.equal(warning.hidden,true);
   assert.equal(warning.textContent,"");
   render(ready);
@@ -113,4 +140,39 @@ for (const student of [true,false]) test((student?"student":"mentor")+" can reco
   await retry.onclick();
   assert.deepEqual(calls,[`start-${kind}-upload`,"TUS",`finish-${kind}-upload`,`finish-${kind}-upload`]);
   assert.equal(panel.isConnected,false);
+});
+
+test("staff can see submissions beyond the first 1000, student filtering applies on every page",async()=>{
+  const src=app.slice(app.indexOf("async function dashboardSubmissions("),app.indexOf("async function retryStagingCleanup("));
+  for (const role of ["mentor","student"]) {
+    const profile={role,id:"me"}, state={profile}, filters=[];
+    const rows=Array.from({length:1122},(_,i)=>({id:String(i)}));
+    const supabase={from(table) {
+      assert.equal(table,"submissions");
+      return {
+        select(){return this;},neq(c,v){assert.deepEqual([c,v],["status","uploading"]);return this;},
+        eq(c,v){filters.push([c,v]);return this;},order(){return this;},
+        async range(a,b){return {data:rows.slice(a,b+1)};}
+      };
+    }};
+    const query=Function("supabase","state",src+"\nreturn dashboardSubmissions;")(supabase,state);
+    assert.deepEqual((await query(profile)).data,rows);
+    assert.deepEqual(filters,role==="student"?Array(3).fill(["student_id","me"]):[]);
+  }
+});
+
+test("background cleanup selects only the signed-in uploader's completed PDFs",async()=>{
+  const src=app.slice(app.indexOf("async function retryStagingCleanup("),app.indexOf("async function loadDashboard("));
+  for (const student of [true,false]) {
+    const profile={role:student?"student":"mentor",id:"me"};
+    const row={id:"done",drive_file_id:"saved",staging_path:"stage",student_id:"me",uploaded_by:"me",is_current:true,submitted_at:"today",status:"submitted"};
+    const rows=[row,{...row,id:"active",status:"uploading",is_current:false},
+      {...row,id:"other",student_id:"other",uploaded_by:"other"},{...row,id:"removed",drive_file_id:null}];
+    const state={profile,submissions:rows,myVersions:rows},calls=[];
+    const cleanup=Function("state","hasPdf","finishRequest","invokeFunction",src+"\nreturn retryStagingCleanup;")(
+      state,r=>!!r.drive_file_id,finishRequest,async (n,b)=>calls.push([n,b]));
+    await cleanup(profile);
+    assert.deepEqual(calls,[student?["finish-submission-upload",{submission_id:"done",cleanup_only:true}]:
+      ["finish-workbook-upload",{workbook_version_id:"done",cleanup_only:true}]]);
+  }
 });

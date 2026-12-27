@@ -45,7 +45,19 @@ function recoveryReport(backup, now) {
   }
   if (!complete) issues.push("No fully verified backup has been reported yet.");
   else if (now - Date.parse(complete) > 36 * hour) issues.push("The last fully verified backup is more than 36 hours old.");
-  return {status, files, complete, checked, issues};
+  const mib = 1024 * 1024;
+  const threshold = 36 * 5 * mib;
+  const free = count(backup?.free_bytes), staging = count(backup?.staging_free_bytes);
+  const lowBackup = free !== null && free < threshold;
+  const lowStaging = staging !== null && staging < threshold;
+  if (lowBackup || lowStaging) {
+    const reason = lowBackup && lowStaging
+      ? "Encrypted backups and temporary uploads each have less than 180 MiB available."
+      : `Less than 180 MiB is available for ${lowBackup ? "encrypted backups" : "temporary uploads"}.`;
+    issues.push(reason + " Check storage before the next deadline.");
+  }
+  const space = free === null ? null : free > 0 && free < mib ? "Under 1 MiB" : `${Math.floor(free / mib)} MiB`;
+  return {status, files, complete, checked, issues, space};
 }
 
 export function serviceReport(health, now = Date.now()) {
@@ -106,6 +118,7 @@ export function showServices(panel, warning, health, escape, format) {
         ["Latest run", backup.status],
         ["Files verified", backup.files],
         ["Last fully verified", backup.complete ? format(backup.complete,true) : "No verified backup yet"],
+        ...(backup.space ? [["Backup space left", backup.space]] : []),
       ])}
       ${alerts(backup.issues)}
     </section>` : ""}`;

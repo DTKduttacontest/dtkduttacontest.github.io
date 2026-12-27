@@ -1,4 +1,4 @@
-import { finishRequest, waitingFor, showServices } from "./transfer-status.js?v=recovery-1";
+import { finishRequest, waitingFor, showServices } from "./transfer-status.js?v=upload-capacity-1";
 import { staffStep, showStaffStep } from "./staff-mfa.js?v=1";
 import { taskBell } from "./pending-tasks.js?v=flowers-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
@@ -642,15 +642,47 @@ function setWorkbooks(versions) {
   state.myVersions = isStaff() ? versions.filter(row => row.uploaded_by === state.profile.id) : [];
 }
 
+// Unfinished PDFs have a separate recovery panel. Avoid the Data API's row
+// limit hiding earlier pupils' work when a class has many rounds of revisions.
+async function dashboardSubmissions(profile) {
+  const rows = new Map();
+  const pageSize = 500;
+  for (let offset=0; profile === state.profile; offset+=pageSize) {
+    const query = supabase.from("submissions").select("*").neq("status","uploading")
+      .order("submitted_at",{ascending:false}).order("id",{ascending:false});
+    if (profile.role === "student") query.eq("student_id",profile.id);
+    const {data,error} = await query.range(offset,offset+pageSize-1);
+    if (error || !data) return {error:error || Error("Could not load submissions.")};
+    const previous = rows.size;
+    for (const row of data) rows.set(row.id,row);
+    if (data.length < pageSize) break;
+    if (previous === rows.size) return {error:Error("Could not load older submissions. Please refresh.")};
+  }
+  return {data:[...rows.values()]};
+}
+
+// If storage was unavailable during the final acknowledgement, ask the server
+// to remove only the uploader's temporary copy of a confirmed PDF.
+async function retryStagingCleanup(profile) {
+  const student = profile.role === "student";
+  const rows = student ? state.submissions : state.myVersions;
+  const eligible = rows.filter(row => row.staging_path && hasPdf(row) && (student
+    ? row.student_id === profile.id && row.status !== "uploading" && row.submitted_at
+    : row.uploaded_by === profile.id && row.is_current));
+  for (const row of eligible.slice(0,3)) {
+    if (profile !== state.profile) return;
+    const [name,body] = finishRequest({kind:student ? "submission" : "workbook",id:row.id});
+    await invokeFunction(name,{...body,cleanup_only:true}).catch(() => {});
+  }
+}
+
 async function loadDashboard(task = null) {
   const profile = state.profile;
   showStudioTask = null;
   app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Loading your subjects…</section>`;
-  const submissionQuery = supabase.from("submissions").select("*").order("submitted_at", { ascending: false });
-  if (!isStaff()) submissionQuery.eq("student_id", state.profile.id);
   const [templatesResult, submissionsResult] = await Promise.all([
     workbookQuery(),
-    submissionQuery,
+    dashboardSubmissions(profile),
   ]);
   if (profile !== state.profile) return;
   if (templatesResult.error || submissionsResult.error) {
@@ -658,6 +690,7 @@ async function loadDashboard(task = null) {
   }
   setWorkbooks(templatesResult.data || []);
   state.submissions = submissionsResult.data || [];
+  void retryStagingCleanup(profile);
   state.openSubject = null;
   state.selectedSubmission = null;
   if (task?.kind && subjectBySlug(task.subject)) {
@@ -897,6 +930,7 @@ function studentSubmissionPanel() {
     <form id="student-upload-form">
       <div class="portal-upload-drop">
         <label for="student-pdf">One PDF scan, up to 25 MB</label>
+        <p class="portal-small portal-muted">For a faster upload, aim for 5 MB or less. Make sure each page is easy to read.</p>
         <input id="student-pdf" name="pdf" type="file" accept="application/pdf,.pdf" required />
         <p id="student-file-name" class="portal-file-name"></p>
         <div class="portal-progress" id="student-progress" aria-label="Upload progress"><span></span></div>
@@ -1147,13 +1181,20 @@ function blockTransfer(form, busy) {
 
 function saveError(error) {
   const detail = String(error?.message || "");
+  if (/already being saved/i.test(detail)) return "Your PDF is already being saved. Wait a moment and refresh to check it. You don’t need to upload it again.";
   if (/newer workbook|has been removed|not valid|not found/i.test(detail)) return detail + " Refresh to see the current files.";
   return "Saving is still unconfirmed. Keep your original and try again later. If this continues, contact the contest organiser.";
 }
 
 async function finishTransfer(item, profile, panel) {
   if (profile !== state.profile) return;
-  const {data,error} = await invokeFunction(...finishRequest(item));
+  // Stop waiting on a stalled phone connection. A retry uses the same ID
+  // even if the server finishes after this browser stops waiting.
+  let timer;
+  const {data,error} = await Promise.race([
+    invokeFunction(...finishRequest(item)),
+    new Promise(resolve => { timer = setTimeout(() => resolve({error:Error("Unconfirmed")}), 120000); }),
+  ]).finally(() => clearTimeout(timer));
   if (error || !(item.kind === "submission" ? data?.submitted : data?.published)) throw error || Error("Unconfirmed");
   if (profile !== state.profile) return;
   void bell.refresh();
