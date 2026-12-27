@@ -1,4 +1,6 @@
--- Run as the migration owner after portal_pending_tasks is installed.
+-- Run as the migration owner after installing staff MFA and the flower queue.
+-- No writes, delivery attempts, data exports or calls to mutation RPCs.
+-- Use a test project with at least one active mentor or admin and one student.
 -- Check the existing accounts as authenticated users, with no fixture writes.
 -- Task keys are compared in both directions to catch missing, stale, duplicate
 -- and cross-account tasks. Only task categories appear in failure messages.
@@ -13,11 +15,39 @@ declare
   mismatch text;
   checked integer := 0;
   pending_flowers integer;
+  level_name text;
+  test_claims jsonb;
+  sample_flower text;
+  sample_other uuid;
+  stage_path text;
+  expected_profiles bigint;
+  expected_submissions bigint;
+  expected_workbooks bigint;
+  expected_comments bigint;
+  checked_staff integer := 0;
+  checked_students integer := 0;
 begin
   if has_function_privilege('anon','public.portal_pending_tasks()','execute')
      or not has_function_privilege('authenticated','public.portal_pending_tasks()','execute') then
     raise exception 'Pending tasks must be restricted to signed-in users';
   end if;
+  if has_table_privilege('authenticated','public.studio_peer_tasks','select')
+     or has_table_privilege('anon','public.studio_peer_tasks','select')
+     or not has_table_privilege('service_role','public.studio_peer_tasks','select') then
+    raise exception 'Studio worker access changed';
+  end if;
+
+  -- The public Tree must remain usable without a portal account.
+  select flower_key into sample_flower from private.flower_catalogue where active limit 1;
+  perform set_config('request.jwt.claim.sub','',true);
+  perform set_config('request.jwt.claims','{"role":"anon"}',true);
+  perform set_config('role','anon',true);
+  perform public.flower_statuses();
+  if sample_flower is not null then
+    perform public.flower_comments(sample_flower);
+  end if;
+  perform set_config('role',caller,true);
+
   -- Independent check against revision history, including reopened questions.
   select count(*) into pending_flowers from private.flower_catalogue c
   where c.active and coalesce((select e.decision from private.flower_review_events e
@@ -25,9 +55,104 @@ begin
   for viewer in select id,role,approved_at from public.profiles loop
     staff := viewer.role='admin' or (viewer.role='mentor' and viewer.approved_at is not null);
     perform set_config('request.jwt.claim.sub',viewer.id::text,true);
+    test_claims := jsonb_build_object('sub',viewer.id,'role','authenticated');
+    select id into sample_other from public.submissions
+      where student_id is distinct from viewer.id limit 1;
+    stage_path := null;
+    if staff then
+      checked_staff := checked_staff+1;
+      select staging_path into stage_path from public.workbook_versions
+      where uploaded_by=viewer.id and staging_path is not null and not is_current
+        and drive_file_id is null and created_at>now()-interval '2 hours' limit 1;
+
+      -- An AAL1 login and a missing AAL must both fail closed. Reading one's
+      -- own profile is necessary so a new mentor can start MFA enrollment.
+      foreach level_name in array array['aal1','missing'] loop
+        perform set_config('request.jwt.claims',
+          (case when level_name='missing' then test_claims
+            else test_claims || jsonb_build_object('aal',level_name) end)::text,true);
+        perform set_config('role','authenticated',true);
+        if private.is_active_staff() or private.current_portal_role() is not null then
+          raise exception 'Unverified session kept privileged role for % (%)',viewer.role,level_name;
+        end if;
+        if (select count(*) from public.profiles)<>1 or not exists(
+            select from public.profiles where id=viewer.id and role=viewer.role) then
+          raise exception 'Unverified profile access is not self-only for % (%)',viewer.role,level_name;
+        end if;
+        if exists(select from public.submissions where student_id is distinct from viewer.id)
+           or exists(select from public.workbook_versions)
+           or exists(select from public.submission_comments c where not exists (
+             select from public.submissions s where s.id=c.submission_id and s.student_id=viewer.id)) then
+          raise exception 'Unverified session received staff-only data for % (%)',viewer.role,level_name;
+        end if;
+        if sample_other is not null and (private.can_comment_on_submission(sample_other)
+            or private.can_view_submission(sample_other)) then
+          raise exception 'Unverified session allowed feedback for % (%)',viewer.role,level_name;
+        end if;
+        if stage_path is not null and private.can_stage_portal_pdf(stage_path) then
+          raise exception 'Unverified session kept staff staging access for % (%)',viewer.role,level_name;
+        end if;
+        if public.portal_pending_tasks() is distinct from '{"account":null,"items":[]}'::jsonb then
+          raise exception 'Unverified session received task data for % (%)',viewer.role,level_name;
+        end if;
+        begin
+          perform public.flower_reviews();
+          raise exception 'Unverified session received flower history for % (%)',viewer.role,level_name;
+        exception when insufficient_privilege then null;
+        end;
+        perform set_config('role',caller,true);
+      end loop;
+    elsif viewer.role='student' then
+      checked_students := checked_students+1;
+      select staging_path into stage_path from public.submissions
+      where student_id=viewer.id and staging_path is not null and status='uploading'
+        and drive_file_id is null and created_at>now()-interval '2 hours' limit 1;
+    end if;
+
+    -- Compute visibility as the migration owner and compare only totals while
+    -- acting as each account. The original task assertions below compare keys.
+    select count(*) into expected_profiles from public.profiles where staff or id=viewer.id;
+    select count(*) into expected_submissions from public.submissions where staff or student_id=viewer.id;
+    select count(*) into expected_workbooks from public.workbook_versions
+      where staff or (viewer.role='student' and is_current);
+    select count(*) into expected_comments from public.submission_comments c
+      where staff or exists(select from public.submissions s where s.id=c.submission_id and s.student_id=viewer.id);
     perform set_config('request.jwt.claims',
-      jsonb_build_object('sub',viewer.id,'role','authenticated')::text,true);
+      (test_claims || jsonb_build_object('aal',case when staff then 'aal2' else 'aal1' end))::text,true);
     perform set_config('role','authenticated',true);
+    if private.is_active_staff() is distinct from staff then
+      raise exception 'Incorrect staff status for %',viewer.role;
+    end if;
+    if (select count(*) from public.profiles)<>expected_profiles
+       or (select count(*) from public.submissions)<>expected_submissions
+       or (select count(*) from public.workbook_versions)<>expected_workbooks
+       or (select count(*) from public.submission_comments)<>expected_comments then
+      raise exception 'Unexpected row visibility for %',viewer.role;
+    end if;
+    if viewer.role='student' and (
+         private.current_portal_role() is distinct from 'student'::public.portal_role
+         or exists(select from public.submissions where student_id is distinct from viewer.id)
+         or exists(select from public.workbook_versions where not is_current)
+         or exists(select from public.submissions s where not private.can_comment_on_submission(s.id)
+                  or not private.can_view_submission(s.id))) then
+      raise exception 'Student access changed at AAL1';
+    end if;
+    if sample_other is not null and (private.can_view_submission(sample_other) is distinct from staff
+      or private.can_comment_on_submission(sample_other) is distinct from staff) then
+      raise exception 'Incorrect cross-account feedback access for %',viewer.role;
+    end if;
+    if stage_path is not null and private.can_stage_portal_pdf(stage_path) is not true then
+      raise exception 'Valid staging permission changed for %',viewer.role;
+    end if;
+    if viewer.role='mentor' and staff then
+      perform public.flower_reviews();
+    else
+      begin
+        perform public.flower_reviews();
+        raise exception 'Non-reviewer received flower history for %',viewer.role;
+      exception when insufficient_privilege then null;
+      end;
+    end if;
     payload := public.portal_pending_tasks();
     perform set_config('role',caller,true);
 
@@ -110,6 +235,9 @@ begin
     end if;
   end loop;
   if checked=0 then raise exception 'Need an active account for this integration test'; end if;
+  if checked_staff=0 or checked_students=0 then
+    raise exception 'Need active staff and student accounts to check both assurance levels';
+  end if;
 end $test$;
-select 'PASS: signed-in account scope, pending task destinations, flower queue and exact counts' as checks;
+select 'PASS: staff AAL1/missing denial, AAL2 staff and AAL1 student access, public Tree, pending tasks, flower queue and exact counts' as checks;
 rollback;

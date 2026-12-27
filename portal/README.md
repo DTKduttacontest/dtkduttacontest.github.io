@@ -17,6 +17,39 @@ The anon key is designed to be public. Never put a Supabase service-role key,
 Google OAuth secret or refresh token, Apps Script relay secret, or approval-code
 pepper in this repository or in `portal-config.js`.
 
+## Staff sign-in
+
+Approved mentors and the super mentor use an authenticator app. Students
+and pending applicants keep their existing sign-in. After a pending mentor
+is approved, signing in again opens setup. Use the portal to verify before
+opening private flower reviews. The public Tree stays available.
+
+1. Open the portal, sign in with your own account and choose **Set up authenticator**.
+2. Scan the QR code in your authenticator. On one phone, expand the setup
+   key and choose a time-based entry. Keep the key and QR code private.
+3. Enter the current six digits and choose **Finish setup**. Check that the
+   workspace opens. Keep a protected backup using the app's recovery feature.
+4. On a new sign-in, enter the current code. If it fails, enable automatic
+   device time and try the next code. A password reset still asks for an
+   enrolled authenticator.
+
+For a lost device, use the owner's protected backup first. If that fails,
+a trusted Supabase project administrator must verify the person's identity
+independently through an established contact, confirm the correct account
+and remove only the lost factor via Auth administration. Have the owner
+secure their email and password, revoke old sessions and re-enroll promptly.
+A portal role alone does not grant factor reset access. The sole super
+mentor should check independent project administrator access before setup.
+Never collect a QR code, key, password or authenticator code in support messages.
+
+Keep TOTP enrollment and verification enabled in Supabase Auth. Deploy
+the versioned portal assets before enforcing new session requirements.
+The staff MFA migration and the server functions both check the signed
+session assurance level. An authenticated profile lookup must continue
+to work before verification. Run the rollback-only checks in
+`tests/portal-pending-tasks.sql` as the migration owner, plus the offline
+tests in `tests/*.test.mjs`, after changes to staff access.
+
 ## One-time server setup
 
 1. Create a Supabase project and run

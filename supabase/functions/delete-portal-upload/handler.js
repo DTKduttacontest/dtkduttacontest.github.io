@@ -1,3 +1,4 @@
+import { hasStaffMfa, staffMfaMessage } from "../_shared/staff-mfa.js";
 // Only the server resolves an Auth user and row ID to a specific uploaded PDF.
 // SQL re-checks the uploader, role and current version under lock before detach.
 const headers = {
@@ -82,6 +83,12 @@ export async function handle(req, db, http = fetch, env = name => Deno.env.get(n
     if (!["workbook", "submission"].includes(kind) || typeof id !== "string" || !uuid.test(id) ||
         Object.keys(payload).some(key => !["kind", "id", "current"].includes(key)) ||
         (kind === "workbook" ? typeof current !== "boolean" : current !== undefined)) throw invalid();
+
+    // The removal RPC accepts only a student's own submission or a staff
+    // member's own workbook. Check staff assurance before even inspecting it.
+    if (kind === "workbook" && !(await hasStaffMfa(db.auth, jwt, actor))) {
+      throw new Failure(403, staffMfaMessage);
+    }
 
     async function rpc(operation, item) {
       const { data, error } = await db.rpc("portal_upload_removal", {

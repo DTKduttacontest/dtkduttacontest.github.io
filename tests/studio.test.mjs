@@ -158,6 +158,7 @@ function setup(){
     assert.equal(name,'studio_owner_action');
     return ownerAction(db,params);
   },auth:{
+    getClaims:async key=>ok({claims:{sub:users[key].id,aal:'aal2'}}),
     getUser:async key=>users[key]?ok({user:{id:users[key].id}}):fail('invalid'),
     admin:{getUserById:async id=>{assert.equal(id,users.mentor.id);return ok({user:account});}}
   },storage:{from(bucket){
@@ -890,4 +891,17 @@ test('a peer callback rechecks the open task, verified recipient and queued noti
   row.reviewer=users.peer.id;peer.email_confirmed_at=null;await blocked();
   peer.email_confirmed_at=now;users.peer.approved_at=null;await blocked();
   users.peer.approved_at=now;tables.studio_projects[0].done=true;await blocked();
+});
+
+test('staff must present their own verified session before studio reads and writes',async()=>{
+  const {db,request,tables,users}=setup();
+  for(const who of ['admin','mentor']){
+    for(const claims of [{sub:users[who].id,aal:'aal1',user_metadata:{aal:'aal2'}},
+      {sub:users[who].id},{sub:uuid(),aal:'aal2'},null]){
+      db.auth.getClaims=async()=>claims?ok({claims}):fail('unavailable');
+      await request(who,'list',{},403);
+      await request(who,'propose',proposal,403);
+    }
+  }
+  assert.equal(tables.studio_projects.length,0);
 });

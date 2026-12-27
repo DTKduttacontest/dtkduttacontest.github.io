@@ -12,7 +12,8 @@ const fail = code => ({error:{code, message:"private SQL error"}});
 function setup() {
   const state = {phase:"active", calls:[], http:[], patches:[], errors:{}, trashed:false, current:true};
   const db = {
-    auth:{getUser: async token => token === "valid" ? {data:{user:{id:actor}}} : {error:{message:"bad token"}}},
+    auth:{getClaims:async token => ({data:{claims:{sub:actor,aal:state.level ?? "aal2"}}}),
+      getUser: async token => token === "valid" ? {data:{user:{id:actor}}} : {error:{message:"bad token"}}},
     async rpc(name, args) {
       assert.equal(name, "portal_upload_removal");
       const {operation, upload_id, upload_kind, expected_current, expected_file, expected_folder} = args;
@@ -153,4 +154,13 @@ test("interruption after trash or final bookkeeping failure retries without a se
     assert.deepEqual(await request(student),[200,{ok:true}]);
     assert.equal(state.patches.length,1);
   }
+});
+
+test("password-only sessions cannot inspect or remove staff PDFs, student uploads still work", async () => {
+  const {state, request} = setup();
+  state.level = "aal1";
+  assert.equal((await request(workbook))[0], 403);
+  assert.deepEqual(state.calls, []);
+  assert.deepEqual(state.http, []);
+  assert.equal((await request(student))[0], 200);
 });
