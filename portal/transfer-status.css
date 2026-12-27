@@ -1,0 +1,19 @@
+.portal-transfers:empty, .portal-service-warning[hidden] {display:none}
+.portal-transfers:not(:empty),.portal-service-warning {
+  margin: .9rem 0; padding: 1rem 1.15rem; border-radius: .8rem; border: 1px solid #e8cd98;
+  background:#fff9ec; color:var(--portal-ink); line-height:1.5; overflow-wrap:anywhere;
+}
+.portal-transfers p {margin:.25rem 0 .55rem}
+.portal-transfers .portal-button-row {margin:.5rem 0 0; align-items:center; justify-content:space-between}
+.portal-transfers .portal-button-row + .portal-button-row {border-top:1px solid #e8cd98;padding-top:.6rem}
+.portal-transfers .portal-button-row span {min-width:0;flex:1 1 11rem}
+.portal-transfers .portal-button {flex:0 0 auto}
+.portal-service-warning span {display:block; margin:.25rem 0}
+.portal-service-warning button {min-height:40px}
+.portal-services {margin-top:1.2rem;border-top:1px solid var(--portal-line);padding-top:.95rem;scroll-margin-top:6rem}
+.portal-services h3 {margin:0;font-size:1rem}
+.portal-services dl {margin:.7rem 0;max-width:39rem;font-size:.9rem}
+.portal-services dl div {display:flex;flex-wrap:wrap;gap:.3rem .8rem;padding:.48rem 0;border-bottom:1px solid var(--portal-line)}
+.portal-services dt {font-weight:650;flex:1 1 12rem}
+.portal-services dd {margin:0}
+.portal-services ul {color:#81451b;line-height:1.55;padding-left:1.25rem}

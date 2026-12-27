@@ -7,6 +7,50 @@ function escapeDriveQuery(value: string) {
   return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
 
+// Fail quickly on stalled requests and never expose an upstream URL or body
+// in portal errors. Only reads and zero-byte status queries may be replayed.
+const driveUnavailable = () => new Error("Google Drive did not respond. Please try again.");
+const transient = (status: number) => [408, 429, 500, 502, 503, 504].includes(status);
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+function retryDelay(attempt: number, response?: Response) {
+  const value = response?.headers.get("Retry-After");
+  const suggested = value ? (/^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()) : 0;
+  return Math.max(suggested || 0, 500 * 2 ** attempt + Math.random() * 350);
+}
+
+async function boundedFetch(url: string, init: RequestInit, timeoutMs = 8000, deadline = Infinity) {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw driveUnavailable();
+  try {
+    return await fetch(url, {
+      ...init, signal: AbortSignal.timeout(Math.min(timeoutMs, remaining)),
+    });
+  } catch {
+    throw driveUnavailable();
+  }
+}
+
+async function safeRead(url: string, init: RequestInit, deadline = Date.now() + 25000) {
+  for (let attempt = 0; ; attempt++) {
+    let response: Response | undefined;
+    try {
+      response = await boundedFetch(url, init, 8000, deadline);
+      if (!transient(response.status) || attempt >= 2) return response;
+    } catch {
+      if (attempt >= 2) throw driveUnavailable();
+    }
+    const delay = retryDelay(attempt, response);
+    // Let the user retry later rather than ignoring a long Retry-After.
+    if (delay > 3000 || Date.now() + delay >= deadline) {
+      if (response) return response;
+      throw driveUnavailable();
+    }
+    await response?.body?.cancel().catch(() => {});
+    await wait(delay);
+  }
+}
+
 export async function googleAccessToken() {
   const body = new URLSearchParams({
     client_id: requiredEnv("GOOGLE_CLIENT_ID"),
@@ -14,7 +58,8 @@ export async function googleAccessToken() {
     refresh_token: requiredEnv("GOOGLE_REFRESH_TOKEN"),
     grant_type: "refresh_token",
   });
-  const response = await fetch("https://oauth2.googleapis.com/token", {
+  const response = await boundedFetch("https://oauth2.googleapis.com/token", {
+    redirect: "error",
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body,
   });
   if (!response.ok) throw new Error("Google Drive authorization could not be refreshed.");
@@ -26,7 +71,9 @@ export async function googleAccessToken() {
 async function driveRequest(accessToken: string, path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers || {});
   headers.set("Authorization", `Bearer ${accessToken}`);
-  return fetch(`https://www.googleapis.com/drive/v3${path}`, { ...init, headers });
+  const url = `https://www.googleapis.com/drive/v3${path}`;
+  if (!init.method || init.method === "GET") return safeRead(url, { ...init, headers });
+  return boundedFetch(url, { ...init, headers, redirect: "error" });
 }
 
 export async function getOrCreateFolder(accessToken: string, parentId: string, name: string) {
@@ -70,73 +117,79 @@ export async function createPdfFile(accessToken: string, parentId: string, name:
  * 256-KiB chunk unit and keep every individual transfer comfortably small.
  */
 export async function uploadPdfContent(accessToken: string, fileId: string, bytes: Uint8Array) {
-  const initiation = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=resumable&fields=id,name,mimeType,parents,size,createdTime`, {
-    method: "PATCH",
+  const deadline = Date.now() + 65000;
+  const initiation = await boundedFetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=resumable&fields=id,name,mimeType,parents,size,createdTime`, {
+    method: "PATCH", redirect: "error",
     headers: {
       "Authorization": `Bearer ${accessToken}`,
       "X-Upload-Content-Type": "application/pdf",
       "X-Upload-Content-Length": String(bytes.byteLength),
       "Content-Length": "0",
     },
-  });
+  }, 8000, deadline);
   const sessionUrl = initiation.headers.get("Location");
   if (!initiation.ok || !sessionUrl) throw new Error("Google Drive could not start a reliable PDF upload.");
 
   const total = bytes.byteLength;
   const chunkSize = 4 * 1024 * 1024;
   let start = 0;
-  let retries = 0;
-
-  while (start < total) {
+  let stalls = 0;
+  // Cap both non-advancing 308s and repeated tiny advances.
+  const maxChunks = Math.ceil(total / chunkSize) + 6;
+  for (let sent = 0; start < total && sent < maxChunks; sent++) {
     const endExclusive = Math.min(start + chunkSize, total);
     const chunk = bytes.slice(start, endExclusive);
-    const response = await fetch(sessionUrl, {
-      method: "PUT",
+    const response = await boundedFetch(sessionUrl, {
+      method: "PUT", redirect: "manual",
       headers: {
         "Content-Type": "application/pdf",
         "Content-Length": String(chunk.byteLength),
         "Content-Range": `bytes ${start}-${endExclusive - 1}/${total}`,
       },
       body: chunk,
-    });
+    }, 20000, deadline).catch(() => null);
 
-    if (response.ok) return await response.json() as DriveFile;
-
-    if (response.status === 308) {
-      const range = response.headers.get("Range");
-      const match = range?.match(/bytes=0-(\d+)/i);
-      // Drive omits Range only when it has not confirmed any bytes yet.
-      // Restarting at zero is safe; advancing would risk skipping data.
-      start = match ? Number(match[1]) + 1 : 0;
-      retries = 0;
-      continue;
+    if (response?.ok) {
+      // A lost response body after a successful final chunk is recoverable.
+      try { return await response.json() as DriveFile; }
+      catch { return await getDriveFile(accessToken, fileId); }
     }
 
-    // A resumable session lets us safely ask Drive how much it actually
-    // received after a transient server/network failure before retrying.
-    if (response.status >= 500 && response.status < 600 && retries < 2) {
-      retries += 1;
-      const status = await fetch(sessionUrl, {
-        method: "PUT",
-        headers: {
-          "Content-Length": "0",
-          "Content-Range": `bytes */${total}`,
-        },
-      });
-      if (status.ok) return await getDriveFile(accessToken, fileId);
-      if (status.status === 308) {
-        const range = status.headers.get("Range");
-        const match = range?.match(/bytes=0-(\d+)/i);
-        start = match ? Number(match[1]) + 1 : 0;
-        continue;
+    let ack = response;
+    if (!ack || transient(ack.status)) {
+      // A timed out PUT might already have committed. Ask Drive before
+      // sending more bytes, even if it was the very first or final chunk.
+      const delay = retryDelay(stalls, response ?? undefined);
+      await response?.body?.cancel().catch(() => {});
+      if (delay > 3000 || Date.now() + delay >= deadline) throw driveUnavailable();
+      await wait(delay);
+      ack = await safeRead(sessionUrl, {
+        method: "PUT", redirect: "manual",
+        headers: { "Content-Length": "0", "Content-Range": `bytes */${total}` },
+      }, deadline);
+      if (ack.ok) return await getDriveFile(accessToken, fileId);
+    }
+    if (ack.status !== 308) throw new Error("Google Drive could not save the PDF.");
+    const range = ack.headers.get("Range");
+    const match = range?.match(/^bytes=0-(\d+)$/i);
+    const next = match ? Number(match[1]) + 1 : range === null ? 0 : NaN;
+    if (!Number.isSafeInteger(next) || next < start || next > endExclusive) {
+      throw new Error("Google Drive could not confirm the uploaded PDF range.");
+    }
+    if (next === start) {
+      if (++stalls > 2) throw driveUnavailable();
+      if (ack === response) {
+        const delay = retryDelay(stalls - 1, ack);
+        if (delay > 3000 || Date.now() + delay >= deadline) throw driveUnavailable();
+        await wait(delay);
       }
+    } else {
+      stalls = 0;
     }
-
-    throw new Error("Google Drive could not save the PDF.");
+    start = next;
   }
 
-  // The final response normally returns the file metadata. This defensive
-  // fallback only applies if Drive reports every chunk as incomplete.
+  if (start !== total) throw driveUnavailable();
   return await getDriveFile(accessToken, fileId);
 }
 

@@ -433,19 +433,27 @@ function setupRelay(t,acknowledge=true){
   globalThis.Deno={env:{get:()=>undefined}};
   t.after(()=>{if(old===undefined)delete globalThis.Deno;else globalThis.Deno=old;});
   // Never connect to the configured URL. Pass each callback to the in-process handler.
-  const calls=[];
+  const calls=[],probes=[],fault={};
   const deliver=token=>fixture.post(null,{},{'x-studio-delivery':token});
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const data=JSON.parse(opts.body);
+    if(data.probe===true){
+      probes.push(data);
+      if(fault.probe==="offline")throw Error("offline");
+      if(fault.probe==="html")return new Response("<html>Sign in again</html>");
+      return Response.json({ok:fault.probe!=="paused"});
+    }
     const row=fixture.tables.studio_mail.find(m=>m.relay_token===data.ticket);
     const call={url,method:opts.method,data,inFlight:row?.status};
     calls.push(call);
+    if(fault.before)throw Error("offline before callback");
     const callback=await deliver(data.ticket);
     call.response=await callback.json();
     call.status=callback.status;
+    if(fault.after)throw Error("acknowledgement lost");
     return Response.json({ok:acknowledge&&callback.ok&&!!call.response.to});
   });
-  return {...fixture,calls,deliver};
+  return {...fixture,calls,deliver,probes,fault};
 }
 
 test('relay receives only a one-time delivery ticket and resolves the verified owner in the callback',async t=>{
@@ -521,7 +529,8 @@ test('HTTP 200 with a negative delivery acknowledgement is not a successful send
   await worker(db,ticket());
   assert.equal(calls.length,1);
   assert.equal(calls[0].status,200);
-  assert.notEqual(tables.studio_mail[0].status,'sent');
+  assert.equal(tables.studio_mail[0].status,'failed');
+  assert.equal(tables.studio_health[0].provider,'mail_paused');
   assert.ok(!tables.studio_mail[0].sent_at);
 });
 
@@ -904,4 +913,112 @@ test('staff must present their own verified session before studio reads and writ
     }
   }
   assert.equal(tables.studio_projects.length,0);
+});
+
+test('quota, authorization pages and offline preflight preserve queued owner and reviewer mail until recovery',async t=>{
+  const {db,tables,ticket,calls,probes,fault,request}=await setupPeerRelay(t);
+  for(const mode of ['paused','html','offline']){
+    fault.probe=mode;
+    await worker(db,ticket());
+    assert.ok(tables.studio_mail.every(m=>m.status==='queued'&&!m.relay_token&&m.attempts===0));
+    assert.equal(calls.length,0);
+    assert.equal((await request('admin','list')).mailReady,false);
+  }
+  delete fault.probe;
+  await worker(db,ticket());
+  assert.deepEqual(probes,Array(4).fill({probe:true}));
+  assert.equal(calls.length,2);
+  assert.ok(tables.studio_mail.every(m=>m.status==='sent'&&m.attempts===1));
+  assert.equal((await request('admin','list')).mailReady,true);
+  await worker(db,ticket());
+  assert.equal(calls.length,2);
+});
+
+test('eligibility is checked after an outage before resuming peer notices',async t=>{
+  const {db,tables,ticket,calls,fault,row,account}=await setupPeerRelay(t);
+  fault.probe='paused';
+  await worker(db,ticket());
+  tables.studio_peer_tasks=[];
+  delete fault.probe;
+  await worker(db,ticket());
+  assert.equal(row.status,'cancelled');
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].response.to,account.email);
+});
+
+test('an unused relay ticket is revoked before retry, with backoff and no other claims in that batch',async t=>{
+  const {db,tables,ticket,calls,fault,deliver}=await setupPeerRelay(t);
+  fault.before=true;
+  const before=Date.now();
+  await worker(db,ticket());
+  const [first,next]=tables.studio_mail;
+  assert.equal(first.status,'queued');
+  assert.equal(first.attempts,1);
+  assert.equal(first.relay_token,null);
+  assert.ok(Date.parse(first.due_at)>=before+300000);
+  assert.equal(next.attempts,0);
+  assert.equal(calls.length,1);
+  assert.equal((await deliver(calls[0].data.ticket)).ok,false);
+  assert.equal(tables.studio_health[0].provider,'mail_paused');
+  delete fault.before;
+  await worker(db,ticket());
+  assert.equal(next.status,'sent');
+  assert.equal(first.attempts,1);
+  first.due_at='2000-01-01T00:00:00Z';
+  await Promise.all([worker(db,ticket()),worker(db,ticket())]);
+  assert.equal(first.status,'sent');
+  assert.equal(first.attempts,2);
+  assert.equal(calls.length,3);
+  assert.notEqual(calls[0].data.ticket,calls[2].data.ticket);
+});
+
+test('a lost acknowledgement after consumption never triggers a duplicate or drops the rest of a batch',async t=>{
+  const {db,tables,ticket,calls,fault}=await setupPeerRelay(t);
+  fault.after=true;
+  await worker(db,ticket());
+  const [first,next]=tables.studio_mail;
+  assert.equal(first.status,'failed');
+  assert.equal(first.relay_token,null);
+  assert.equal(next.attempts,0);
+  assert.equal(tables.studio_health[0].provider,'mail_paused');
+  delete fault.after;
+  await worker(db,ticket());
+  assert.equal(first.status,'failed');
+  assert.equal(first.attempts,1);
+  assert.equal(next.status,'sent');
+  assert.equal(calls.length,2);
+  assert.notEqual(calls[0].response.to,calls[1].response.to);
+});
+
+test('even safe retries of unused tickets stop after five send attempts',async t=>{
+  const {db,tables,ticket,start,request,calls,fault}=setupRelay(t);
+  const id=await start();
+  await request('admin','submit',{id,n:0,text:'Questionnaire'});
+  const row=tables.studio_mail[0];
+  fault.before=true;
+  for(let i=0;i<6;i++){
+    row.due_at='2000-01-01T00:00:00Z';
+    const before=Date.now();
+    await worker(db,ticket());
+    if(i<4)assert.ok(Date.parse(row.due_at)>=before+300000*2**i);
+  }
+  assert.equal(row.status,'failed');
+  assert.equal(row.relay_token,null);
+  assert.equal(calls.length,5);
+});
+
+test('a diagnostic probe checks quota without claiming letters or processing file cleanup',async t=>{
+  const {db,tables,ticket,calls,probes,fault,blobs}=await setupPeerRelay(t);
+  tables.studio_cleanup.push({path:'keep-during-probe'});
+  blobs.set('keep-during-probe',new Uint8Array([1]));
+  for(const mode of ['paused','ok']){
+    fault.probe=mode;
+    await worker(db,ticket(true));
+    assert.equal(tables.studio_health[0].provider,mode==='paused'?'mail_paused':'apps_script');
+    assert.equal(calls.length,0);
+    assert.ok(tables.studio_mail.every(m=>m.status==='queued'&&m.attempts===0));
+    assert.equal(tables.studio_cleanup.length,1);
+    assert.ok(blobs.has('keep-during-probe'));
+  }
+  assert.deepEqual(probes,[{probe:true},{probe:true}]);
 });

@@ -33,6 +33,9 @@ export async function sendApprovalCodeEmail(input: { applicantName: string; appl
   try {
     response = await fetch(requiredEnv("GOOGLE_APPS_SCRIPT_MAIL_RELAY_URL"), {
       method: "POST",
+      // A lost response could still mean delivery. A fresh code is requested
+      // explicitly by the applicant, never by automatically repeating a send.
+      signal: AbortSignal.timeout(20000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...request, signature }),
     });

@@ -1,3 +1,4 @@
+import { checkGoogle } from "./google-checks.js";
 // Resolve verified addresses on the server. Each reviewer gets a separate
 // delivery, with no other reviewer addresses or personal messages attached.
 // Never accept a recipient, subject, or action URL from a browser.
@@ -53,18 +54,20 @@ function b64(s) {
   return btoa(Array.from(new TextEncoder().encode(s), b=>String.fromCharCode(b)).join(""));
 }
 
-async function transport(db,probe){
+async function transport(db){
   const {data:config,error}=await db.from("studio_relay").select("url").maybeSingle();
   if(error)throw error;
   if(config){
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]{12,250}\/exec$/.test(config.url))throw Error("Invalid relay");
     async function relay(payload){
       const r=await fetch(config.url,{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify(payload),signal:AbortSignal.timeout(25000)});
+        body:JSON.stringify(payload),signal:AbortSignal.timeout(payload.probe?8000:25000)});
       const ok=r.ok&&(await r.json()).ok===true;
       return {ok,status:ok?200:400};
     }
-    if(probe&&!(await relay({probe:true})).ok)return {provider:"mail_paused"};
+    // The relay's no-send check verifies MailApp access and available quota.
+    // Check before claiming a batch, even when this isn't a diagnostic job.
+    if(!(await relay({probe:true})).ok)return {provider:"mail_paused"};
     return {provider:"apps_script",send:(_email,_msg,_id,ticket)=>relay({ticket})};
   }
   const api = env("RESEND_API_KEY"), from = env("WORKBOOK_FROM_EMAIL")||env("RESEND_FROM_EMAIL");
@@ -145,9 +148,22 @@ export async function delivery(db,ticket){
 
 export async function worker(db, ticket) {
   if(!/^[\da-f-]{36}$/.test(ticket))return false;
-  const now=new Date().toISOString();
+  const started=Date.now(),now=new Date(started).toISOString();
   const {data:task}=await db.from("studio_tickets").delete().eq("id",ticket).gt("expires_at",now).select("probe").maybeSingle();
   if(!task)return false;
+  const health=provider=>db.from("studio_health").upsert({
+    singleton:true,provider,checked_at:new Date().toISOString()
+  });
+  const checkTransport=()=>transport(db).catch(()=>({provider:"provider_unreachable"}));
+  if(task.probe){
+    // A diagnostic run must never claim mail or touch documents.
+    const [channel, google] = await Promise.all([checkTransport(), checkGoogle(db)]);
+    const {error} = await db.from("studio_health").upsert({
+      singleton:true, provider:channel.provider, checked_at:new Date().toISOString(), ...google
+    });
+    if (error) throw new Error("Could not save service status.");
+    return true;
+  }
   const {data:cleanup}=await db.from("studio_cleanup").select("path").limit(100);
   if(cleanup?.length){
     const paths=cleanup.map(r=>r.path);
@@ -155,37 +171,59 @@ export async function worker(db, ticket) {
     if(!error)await db.from("studio_cleanup").delete().in("path",paths);
   }
   const {data:queue}=await db.from("studio_mail").select("*").eq("status","queued").lte("due_at",now).order("due_at").limit(15);
-  if(!task.probe&&!queue?.length)return true;
-  const channel=await transport(db,task.probe).catch(()=>({provider:"provider_unreachable"}));
-  await db.from("studio_health").upsert({singleton:true,provider:channel.provider,checked_at:now});
-  if(!channel.send||task.probe)return true;
+  if(!queue?.length)return true;
+  const channel=await checkTransport();
+  if(!channel.send){
+    await health(channel.provider);
+    return true; // No claims or attempts spent on a provider outage.
+  }
+  const relay=channel.provider==="apps_script";
   for(const row of queue){
-    const {data:claim}=await db.from("studio_mail").update({status:"sending",last_attempt:now,attempts:row.attempts+1})
-      .eq("id",row.id).eq("status","queued").lte("due_at",now).select("id").maybeSingle();
+    // The dispatcher waits 45 seconds. Reserve 25 seconds for one relay call
+    // and a margin for the final write. Cron takes the remaining rows.
+    if(relay&&Date.now()-started>=15000)break;
+    const attempt=row.attempts+1;
+    const {data:claim}=await db.from("studio_mail").update({
+      status:"sending",last_attempt:new Date().toISOString(),attempts:attempt
+    }).eq("id",row.id).eq("status","queued").eq("attempts",row.attempts).lte("due_at",now).select("id").maybeSingle();
     if(!claim)continue;
-    const finish=(data)=>db.from("studio_mail").update({...data,relay_token:null}).eq("id",row.id).eq("status","sending");
-    const retry=()=>finish({status:row.attempts>=4?"failed":"queued",due_at:new Date(Date.now()+300000*2**row.attempts).toISOString()});
+    const finish=data=>db.from("studio_mail").update({...data,relay_token:null})
+      .eq("id",row.id).eq("status","sending").eq("attempts",attempt);
+    const retry=()=>finish(attempt>=5?{status:"failed"}:{
+      status:"queued",due_at:new Date(Date.now()+300000*2**row.attempts).toISOString()
+    });
     let sending=false;
+    const token=relay?crypto.randomUUID():null;
     try{
       const letterData=await activeLetter(db,row);
       if(!letterData){await finish({status:"cancelled"});continue;}
       const {to:email,...msg}=letterData;
-      const ticket=channel.provider==="apps_script"?crypto.randomUUID():null;
-      if(ticket){
-        const {data:ready,error}=await db.from("studio_mail").update({relay_token:ticket,last_attempt:new Date().toISOString()})
-          .eq("id",row.id).eq("status","sending").select("id").maybeSingle();
+      if(token){
+        const {data:ready,error}=await db.from("studio_mail").update({relay_token:token,last_attempt:new Date().toISOString()})
+          .eq("id",row.id).eq("status","sending").eq("attempts",attempt).select("id").maybeSingle();
         if(error)throw error;
         if(!ready)continue;
       }
       sending=true;
-      const sent=await channel.send(email,msg,row.id,ticket);
+      const sent=await channel.send(email,msg,row.id,token);
       if(sent.ok)await finish({status:"sent",sent_at:new Date().toISOString()});
+      else if(relay)throw Error("Relay did not confirm delivery");
       else if(sent.status===429||sent.status>=500)await retry();
       else await finish({status:"failed"});
     }catch{
+      if(sending&&relay){
+        // Revoke the exact unused ticket and requeue in ONE update. If the
+        // callback consumed it, the message may already have been sent.
+        // Never replay that handoff, even on a timeout or a negative reply.
+        const {data:unused}=await retry().eq("relay_token",token).select("id").maybeSingle();
+        if(!unused)await finish({status:"failed"});
+        await health("mail_paused");
+        return true; // Leave the rest of the batch untouched.
+      }
       if(sending&&channel.provider!=="resend")await finish({status:"failed"});
       else await retry();
     }
   }
+  await health(channel.provider);
   return true;
 }

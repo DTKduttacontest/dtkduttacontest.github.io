@@ -1,3 +1,4 @@
+import { finishRequest, waitingFor, showServices } from "./transfer-status.js?v=1";
 import { staffStep, showStaffStep } from "./staff-mfa.js?v=1";
 import { taskBell } from "./pending-tasks.js?v=flowers-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
@@ -700,9 +701,10 @@ function renderDashboard() {
     ? `<div class="portal-notice ${state.dashboardNotice.type === "error" ? "portal-error" : ""}">${escapeHtml(state.dashboardNotice.message)}</div>`
     : "";
   state.dashboardNotice = null;
-  app.innerHTML = `<div class="portal-shell">${portalHeader()}${notice}${student ? studentDashboard() : mentorDashboard()}<p class="portal-footer-note">Only the student and approved staff can see a submitted PDF.</p></div>`;
+  app.innerHTML = `<div class="portal-shell">${portalHeader()}${notice}<div id="transfer-list" class="portal-transfers" aria-live="polite"></div>${state.profile.role === "admin" ? `<div class="portal-service-warning" hidden></div>` : ""}${student ? studentDashboard() : mentorDashboard()}<p class="portal-footer-note">Only the student and approved staff can see a submitted PDF.</p></div>`;
   document.querySelector("#sign-out").addEventListener("click", signOut);
   document.querySelectorAll("[data-open-subject]").forEach((button) => button.addEventListener("click", () => openSubject(button.dataset.openSubject)));
+  void readTransfers();
   if (!student) {
     document.querySelectorAll("[data-mentor-action]").forEach((button) => button.addEventListener("click", () => handleMentorAction(button.dataset.mentorAction)));
   }
@@ -762,6 +764,7 @@ function mentorDashboard() {
         <button class="portal-button portal-secondary" type="button" data-mentor-action="approvals">Mentor approvals</button>
         <button class="portal-button portal-secondary" type="button" data-mentor-action="drive-setup">Connect Google Drive folders</button>
       </div>
+      <section class="portal-services" tabindex="-1" aria-live="polite">Checking Google services…</section>
     </details>` : ""}
     ${state.profile.role === "mentor" && state.profile.approved_at ? `
     <section aria-labelledby="portal-flower-heading" class="portal-flowers">
@@ -834,6 +837,7 @@ function renderSubject() {
       </article>
       <div class="portal-subject-page" style="margin-top:1rem">
         <section>
+          <div class="portal-transfers" id="transfer-list" aria-live="polite"></div>
           ${student ? (template ? studentSubmissionPanel() : "") : mentorSubjectPanel(template)}
           ${submissionList(subject, student)}
         </section>
@@ -858,6 +862,7 @@ function renderSubject() {
     document.querySelector("#feedback-title").focus();
   }));
   bindSubjectActions(subject);
+  void readTransfers(subject);
   bindUploadControls(subject, student);
   const input = app.querySelector('input[type="file"]');
   if (files?.length && input) {
@@ -957,14 +962,14 @@ function bindSubjectActions(subject) {
     fileInput.addEventListener("change", () => {
       document.querySelector("#student-file-name").textContent = fileInput.files?.[0] ? `${fileInput.files[0].name} (${formatBytes(fileInput.files[0].size)})` : "No file selected.";
     });
-    document.querySelector("#student-upload-form").addEventListener("submit", (event) => submitStudentPdf(event, subject));
+    document.querySelector("#student-upload-form").addEventListener("submit", (event) => submitPortalPdf(event, subject, true));
   }
   const workbookInput = document.querySelector("#workbook-pdf");
   if (workbookInput) {
     workbookInput.addEventListener("change", () => {
       document.querySelector("#workbook-file-name").textContent = workbookInput.files?.[0] ? `${workbookInput.files[0].name} (${formatBytes(workbookInput.files[0].size)})` : "No file selected.";
     });
-    document.querySelector("#workbook-upload-form").addEventListener("submit", (event) => submitWorkbookPdf(event, subject));
+    document.querySelector("#workbook-upload-form").addEventListener("submit", (event) => submitPortalPdf(event, subject, false));
   }
   document.querySelector("#comment-form")?.addEventListener("submit", postComment);
   document.querySelectorAll("[data-mark-reviewed]").forEach((button) => button.addEventListener("click", () => markReviewed(button.dataset.markReviewed)));
@@ -1086,72 +1091,128 @@ async function markReviewed(submissionId) {
   if (draft) document.querySelector("#comment-body").value = draft;
 }
 
-async function submitStudentPdf(event, subject) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const file = form.querySelector("#student-pdf").files?.[0];
-  const message = form.querySelector("#student-upload-message");
-  const progress = form.querySelector("#student-progress");
-  if (!file) return setMessage(message, "Choose a PDF before submitting.", "error");
-  const error = await validatePdf(file);
-  if (error) return setMessage(message, error, "error");
-  setFormBusy(form, true, "Starting upload…");
-  progress.classList.add("active");
-  try {
-    const started = await invokeFunction("start-submission-upload", {
-      subject_slug: subject.slug,
-      original_filename: file.name,
-      byte_size: file.size,
-      mime_type: file.type || "application/pdf",
-    });
-    if (started.error) throw started.error;
-    await putStagingPdf(started.data.staging_path, file, (percent) => updateProgress(progress, percent));
-    const finished = await invokeFunction("finish-submission-upload", {
-      submission_id: started.data.submission_id,
-    });
-    if (finished.error) throw finished.error;
-    void bell.refresh();
-    setMessage(message, "Your PDF has been submitted and dated by the portal.", "success");
-    await loadDashboard();
-    await openSubject(subject.slug);
-  } catch (uploadError) {
-    setMessage(message, humanError(uploadError.message || "The PDF could not be uploaded."), "error");
-    progress.classList.remove("active");
-    setFormBusy(form, false);
+async function readTransfers(subject = null) {
+  const panel = document.querySelector("#transfer-list");
+  const profile = state.profile;
+  if (!panel || !profile) return;
+  const student = profile.role === "student";
+  const result = await Promise.resolve(supabase.rpc("portal_transfer_status")).catch(() => null);
+  if (!panel.isConnected || profile !== state.profile || panel.dataset.local) return;
+  if (!subject && profile.role === "admin") {
+    showServices(document.querySelector(".portal-services"), document.querySelector(".portal-service-warning"),
+      result?.data?.health, escapeHtml, formatDate);
+  }
+  if (!result?.data) {
+    if (subject) panel.textContent = "Couldn’t check for unfinished PDFs. If you uploaded one earlier, refresh before starting again.";
+    return;
+  }
+  const items = waitingFor(result.data.pending, student, subject?.slug);
+  if (items.length) drawTransfers(panel, profile, subject, items);
+}
+
+function drawTransfers(panel, profile, subject, items) {
+  if (!panel?.isConnected || profile !== state.profile) return;
+  panel.innerHTML = `<strong>${subject ? "Finish saving your PDF" : "Unfinished PDF uploads"}</strong>
+    <p class="portal-small">${subject ? "Keep your original until saving is confirmed. You can retry without uploading the file again." : "Open the subject to finish saving your work."}</p>
+    ${items.map((item,i) => `<div class="portal-button-row">
+      <span class="portal-small">${escapeHtml(subjectBySlug(item.subject)?.label || item.subject)} · ${escapeHtml(item.name || "PDF")}
+      ${item.at ? `<br>${escapeHtml(formatDate(item.at,true))}` : ""}</span>
+      <button type="button" class="portal-button portal-secondary" data-transfer="${i}">${subject ? "Retry saving" : "Open subject"}</button>
+    </div>`).join("")}
+    <p class="portal-form-message" role="status"></p>`;
+  panel.querySelectorAll("[data-transfer]").forEach(button => button.onclick = async () => {
+    if (!panel.isConnected || state.profile !== profile || button.disabled) return;
+    const item = items[Number(button.dataset.transfer)];
+    if (!subject) return openSubject(item.subject);
+    const form = document.querySelector(profile.role === "student" ? "#student-upload-form" : "#workbook-upload-form");
+    if (!form || form.querySelector("button[type=submit]").disabled) return;
+    const message = panel.querySelector("[role=status]");
+    setMessage(message, "Checking your saved PDF…");
+    blockTransfer(form, true);
+    try {
+      await finishTransfer(item, profile, panel);
+    } catch (error) {
+      if (panel.isConnected) setMessage(message, saveError(error), "error");
+    } finally {
+      if (form.isConnected) blockTransfer(form, false);
+    }
+  });
+}
+
+function blockTransfer(form, busy) {
+  setFormBusy(form, busy, "Saving…");
+  form.querySelector('input[type="file"]').disabled = busy;
+  document.querySelectorAll("#transfer-list button").forEach(button => button.disabled = busy);
+}
+
+function saveError(error) {
+  const detail = String(error?.message || "");
+  if (/newer workbook|has been removed|not valid|not found/i.test(detail)) return detail + " Refresh to see the current files.";
+  return "Saving is still unconfirmed. Keep your original and try again later. If this continues, contact the contest organiser.";
+}
+
+async function finishTransfer(item, profile, panel) {
+  if (profile !== state.profile) return;
+  const {data,error} = await invokeFunction(...finishRequest(item));
+  if (error || !(item.kind === "submission" ? data?.submitted : data?.published)) throw error || Error("Unconfirmed");
+  if (profile !== state.profile) return;
+  void bell.refresh();
+  if (!panel.isConnected) return;
+  await loadDashboard();
+  if (profile === state.profile && !state.openSubject && document.querySelector("[data-open-subject]")) {
+    await openSubject(item.subject);
+    if (profile !== state.profile || state.openSubject?.slug !== item.subject) return;
+    const message = document.querySelector("#" + (item.kind === "submission" ? "student" : "workbook") + "-upload-message");
+    if (message) {
+      setMessage(message, data.already_saved ? "This PDF was already saved." :
+        item.kind === "submission" ? "Your PDF has been submitted." : "The workbook has been published.", "success");
+    }
   }
 }
 
-async function submitWorkbookPdf(event, subject) {
+async function submitPortalPdf(event, subject, student) {
   event.preventDefault();
-  const form = event.currentTarget;
-  const file = form.querySelector("#workbook-pdf").files?.[0];
-  const message = form.querySelector("#workbook-upload-message");
-  const progress = form.querySelector("#workbook-progress");
-  if (!file) return setMessage(message, "Choose a workbook PDF first.", "error");
-  const error = await validatePdf(file);
-  if (error) return setMessage(message, error, "error");
-  setFormBusy(form, true, "Starting upload…");
-  progress.classList.add("active");
+  const form = event.currentTarget, profile = state.profile;
+  const prefix = student ? "student" : "workbook";
+  const kind = student ? "submission" : "workbook";
+  const file = form.querySelector(`#${prefix}-pdf`).files?.[0];
+  const message = form.querySelector(`#${prefix}-upload-message`);
+  const progress = form.querySelector(`#${prefix}-progress`);
+  const panel = document.querySelector("#transfer-list");
+  if (form.querySelector("button[type=submit]").disabled) return;
+  if (!file) return setMessage(message, "Choose a PDF first.", "error");
+  let pending;
+  blockTransfer(form, true);
   try {
-    const started = await invokeFunction("start-workbook-upload", {
-      subject_slug: subject.slug,
-      original_filename: file.name,
-      byte_size: file.size,
-      mime_type: file.type || "application/pdf",
+    const validation = await validatePdf(file);
+    if (validation) return setMessage(message, validation, "error");
+    if (!form.isConnected || profile !== state.profile) return;
+    progress.classList.add("active");
+    setMessage(message, "Uploading your PDF…");
+    const started = await invokeFunction(`start-${kind}-upload`, {
+      subject_slug: subject.slug, original_filename:file.name, byte_size:file.size, mime_type:file.type || "application/pdf",
     });
     if (started.error) throw started.error;
-    await putStagingPdf(started.data.staging_path, file, (percent) => updateProgress(progress, percent));
-    const finished = await invokeFunction("finish-workbook-upload", {
-      workbook_version_id: started.data.workbook_version_id,
-    });
-    if (finished.error) throw finished.error;
-    void bell.refresh();
-    await loadDashboard();
-    await openSubject(subject.slug);
-  } catch (uploadError) {
-    setMessage(message, humanError(uploadError.message || "The workbook PDF could not be uploaded."), "error");
+    if (profile !== state.profile) return;
+    await putStagingPdf(started.data.staging_path, file, percent => updateProgress(progress, percent));
+    pending = {id:student ? started.data.submission_id : started.data.workbook_version_id, kind, name:file.name, subject:subject.slug};
+    setMessage(message,"PDF received. Confirming the save…");
+    await finishTransfer(pending, profile, panel);
+  } catch (error) {
+    if (profile !== state.profile || !form.isConnected) return;
+    if (pending) {
+      panel.dataset.local = "true";
+      drawTransfers(panel,profile,subject,[pending]);
+      form.reset();
+      form.querySelector(`#${prefix}-file-name`).textContent = "";
+      setMessage(message, saveError(error), "error");
+      panel.scrollIntoView({block:"nearest"});
+    } else {
+      setMessage(message, humanError(error?.message || "The PDF could not be uploaded."), "error");
+    }
+  } finally {
     progress.classList.remove("active");
-    setFormBusy(form, false);
+    if (form.isConnected) blockTransfer(form, false);
   }
 }
 
