@@ -131,6 +131,30 @@ function setup(){
     studio_reviewers:[],studio_feedback:[],studio_tickets:[],studio_cleanup:[],studio_health:[],studio_relay:[]};
   const blobs=new Map(),signatures=[],account={email:'mentor@example.invalid',email_confirmed_at:now};
   const db={tables,from:name=>new Query(db,name),async rpc(name,params){
+    if(name==='studio_delete_upload'){
+      const {book_id,actor_id,expected_turn,expected_rev,file_index,note_id}=params;
+      const p=tables.studio_projects.find(p=>p.id===book_id);
+      if(!p||p.turn!==expected_turn||p.rev!==expected_rev)return fail('40001');
+      if(note_id){
+        const note=tables.studio_feedback.find(n=>n.id===note_id&&n.project===p.id&&n.author===actor_id);
+        if(!note?.path)return fail('P0002');
+        if(note.body)Object.assign(note,{name:null,path:null});
+        else tables.studio_feedback=tables.studio_feedback.filter(n=>n!==note);
+        return ok({removed:true,reopened:false});
+      }
+      const d=tables.studio_documents.find(d=>d.project===p.id&&d.n===file_index&&d.actor===actor_id);
+      if(!d?.path||d.text_content!=null)return fail('P0002');
+      for(const note of tables.studio_feedback.filter(n=>n.project===p.id&&n.draft===file_index)){
+        Object.assign(note,{withdrawn_draft:note.draft,draft:null});
+      }
+      const reopened=p.turn===file_index+1;
+      if(reopened){
+        tables.studio_documents=tables.studio_documents.filter(row=>row!==d);
+        p.turn--;p.done=false;
+      }else Object.assign(d,{path:null,withdrawn_at:now,name:'File withdrawn'});
+      p.rev++;
+      return ok({removed:true,reopened});
+    }
     assert.equal(name,'studio_owner_action');
     return ownerAction(db,params);
   },auth:{
@@ -712,4 +736,65 @@ test('moving a proposal frees its former subject and dates, with ownership fixed
   assert.deepEqual(peer.map(p=>[p.title,p.i,p.weeks]),[['History',11,1]]);
   await request('peer','propose',proposal);
   await request('peer','propose',{...historyIdea,i:8},409);
+});
+
+test('same filename in two proposals, only the uploader can withdraw the selected Review 1',async()=>{
+  const {request,start,tables,blobs,users}=setup();
+  const a=await start(),b=(await request('mentor','propose',historyIdea)).id;
+  for(const id of [a,b]){
+    for(let n=0;n<4;n++)await request(n%2?'mentor':'admin','submit',{id,n,file:new File([id],'review.pdf')});
+  }
+  const select={id:a,index:3,n:4,rev:0};
+  const before=structuredClone(tables);
+  const items=(await request('mentor','list')).items;
+  assert.deepEqual(items[0].files.map(d=>d.canDelete),[false,true,false,true]);
+  await request('admin','deleteUpload',{...select,actor:users.mentor.id},403);
+  await request('peer','deleteUpload',select,403);
+  await request('mentor','deleteUpload',{...select,rev:1},409);
+  await request('mentor','deleteUpload',{...select,index:0},403);
+  await request('mentor','deleteUpload',{...select,n:3},409);
+  assert.deepEqual(before,tables);
+  const chosen=tables.studio_documents.find(x=>x.project===a&&x.n===3);
+  const other=tables.studio_documents.find(x=>x.project===b&&x.n===3);
+  const res=await request('mentor','deleteUpload',{...select,path:other.path});
+  assert.equal(res.reopened,true);
+  assert.equal(blobs.has(chosen.path),false);
+  assert.ok(blobs.has(other.path));
+  assert.equal(blobs.size,7);
+  assert.deepEqual((await request('mentor','list')).items.find(x=>x.id===b),items.find(x=>x.id===b));
+  await request('mentor','submit',{id:a,n:3,rev:1,file:new File(['new'],'correct.pdf')});
+  await request('mentor','deleteUpload',select,409);
+  assert.equal(blobs.size,8);
+});
+test('withdraw an earlier draft without losing subsequent reviews or leaving a download',async()=>{
+  const {request,start,blobs}=setup(),id=await start();
+  for(let n=0;n<4;n++)await request(n%2?'mentor':'admin','submit',{id,n,file:new File(['copy'],'q.pdf')});
+  const result=await request('admin','deleteUpload',{id,n:4,rev:0,index:2});
+  assert.equal(result.reopened,false);
+  const docs=(await request('mentor','list')).items[0].files;
+  assert.equal(docs.length,4);
+  assert.equal(docs[2].removed,true);
+  assert.ok(docs[3].canDelete);
+  assert.equal(blobs.size,3);
+  await request('mentor','download',{id,index:2},404);
+  await request('mentor','download',{id,index:3});
+});
+test('a peer can remove their attachment after leaving, keeping text and other participants’ files',async()=>{
+  const {request,start,users,tables}=setup(),id=await start();
+  for(let n=0;n<3;n++)await request(n%2?'mentor':'admin','submit',{id,n,text:'Step '+n});
+  await request('admin','deleteUpload',{id,n:3,rev:0,index:2},403);
+  await request('peer','joinReview',{id});
+  const review=async()=>(await request('peer','list')).reviews[0];
+  await request('mentor','reviewDecision',{id,reviewer:users.peer.id,status:'approved',revision:(await review()).revision});
+  await request('peer','peerFeedback',{id,draft:2,text:'Keep me',file:new File(['x'],'notes.pdf')});
+  const [note]=(await request('peer','list')).myAttachments;
+  assert.equal(note.hasBody,true);
+  await request('mentor','deleteUpload',{id,note:note.id},403);
+  await request('admin','deleteUpload',{id,note:note.id},403);
+  await request('peer','leaveReview',{id,revision:(await review()).revision});
+  await request('peer','deleteUpload',{id,note:note.id});
+  assert.equal(tables.studio_feedback[0].body,'Keep me');
+  assert.equal(tables.studio_feedback[0].path,null);
+  assert.equal((await request('peer','list')).myAttachments.length,0);
+  assert.equal(tables.studio_documents.length,3);
 });

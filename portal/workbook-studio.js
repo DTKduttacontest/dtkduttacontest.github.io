@@ -7,25 +7,28 @@ export async function mountStudio(container, {profile, request, download}) {
  const admin=profile.role==="admin";
  container.innerHTML=`<div id="dtk-class-eight">
   <div class="dtk-shell">
+    <header class="dtk-title">
+      <h1 id="dtk-heading">Workbook studio</h1>
+      <button id="dtk-new" type="button" class="dtk-quiet" data-new hidden></button>
+    </header>
     <div class="dtk-toolbar">
-      <span id="dtk-breadcrumb">Class 8 · 2027–28</span>
       <div class="dtk-mode" id="dtk-mode" role="group" aria-label="Workbook area" hidden>
         <button type="button" data-role="super" id="dtk-super">Manage all</button>
         <button type="button" data-role="mentor" id="dtk-mentor">My workbooks</button>
         <button type="button" id="dtk-reviews" data-browse>Peer reviews</button>
       </div>
       <span class="dtk-loader" role="status" id="dtk-loader"></span>
-      <button class="dtk-link" type="button" data-refresh id="dtk-refresh">Refresh</button>
-    </div>
-    <div class="dtk-title">
-      <h1 id="dtk-heading">Class 8 workbooks</h1>
-      <span id="dtk-year-label">2027–28</span>
-      <button id="dtk-new" type="button" class="dtk-primary" data-new hidden></button>
+      <button class="dtk-link" type="button" data-refresh id="dtk-refresh" aria-label="Refresh workbooks" title="Refresh workbooks">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-.6 5M20 4v6h-6"/></svg>
+      </button>
     </div>
     <p class="dtk-note" id="dtk-mailstatus" hidden>Email is paused until the contest account is connected. Documents are available here.</p>
     <div id="dtk-step"></div>
     <div id="dtk-notify" role="status" aria-live="polite"></div>
-    <section class="dtk-sheet" id="dtk-main" aria-label="Workbook choice"></section>
+    <div id="dtk-space">
+     <aside id="dtk-library" hidden aria-label="Select a workbook"></aside>
+     <div id="dtk-content">
+      <section class="dtk-sheet" id="dtk-main" aria-label="Workbook choice"></section>
     <section class="dtk-sheet dtk-year" id="dtk-year" aria-label="School calendar">
       <div class="dtk-between">
         <h2>School calendar</h2>
@@ -35,7 +38,9 @@ export async function mountStudio(container, {profile, request, download}) {
       <div id="dtk-key"></div>
       <div id="dtk-days" hidden></div>
     </section>
-    <section id="dtk-more" hidden></section>
+      <section id="dtk-more" hidden></section>
+     </div>
+    </div>
   </div>
  </div>`;
  const root=container.querySelector("#dtk-class-eight");
@@ -245,7 +250,7 @@ function topicView(){
  $("topic").value=draft;
  $("idea").value=idea;
 }
-const steps=["Proposal","Questionnaire","Review 1","Review 2","Final review"];
+const steps=["Proposal","Questions","Review 1","Review 2","Final review"];
 const tasks=[
  ["Prepare the questionnaire","Questionnaire","Send questionnaire","Your idea is in. The super mentor will prepare your questionnaire."],
  ["Complete your questionnaire","Completed questionnaire","Submit completed questionnaire","The mentor is filling out the questionnaire."],
@@ -265,7 +270,8 @@ function phase(x,n=x.files.length){
  const since=n?x.files[n-1].at:x.created;
  return {id,n,owner,heading,label,submit,wait,since,step:Math.min(4,1+Math.floor(n/2))};
 }
-let browsing=false,reviews=[],reviewFocus=null;
+let pane="task";
+let browsing=false,reviews=[],reviewFocus=null,myAttachments=[];
 const notesInProgress=new Map();
 const reviewKey=r=>[r.id,r.rev,r.draft].join(":");
 const draftName=n=>n===2?"Draft 1":n===4?"Draft 2":n===6?"Final draft":"Corrected final draft "+((n-6)/2);
@@ -276,22 +282,79 @@ function dueLabel(at){
  return '<span class="dtk-due'+(late?' dtk-late':'')+'">'+(late?'Past due · ':'Due ')+escape(stamp(at))+' IST</span>';
 }
 function schedule(x,p){
- const open=p.owner==="mentor";
  const rows=[];
  for(let n=1;n<=Math.max(7,p.n+(p.id===9?1:0));n+=2){
   const sent=x.files[n-1],reply=x.files[n],period=daysAllowed(n,x.target);
   const name=n===1?"Questionnaire":n===3?"Draft 1 review":n===5?"Draft 2 review":n===7?"Final review":"Review of corrections "+((n-7)/2);
-  const value=reply?'Sent '+escape(stamp(reply.at))+' IST':sent?dueLabel(dueAt(x,n)):period+' days after delivery';
+  const value=reply?.removed?"File withdrawn":reply?'Sent '+escape(stamp(reply.at))+' IST':sent&&!sent.removed?dueLabel(dueAt(x,n)):period+' days after delivery';
   rows.push('<div'+(sent&&!reply?' class="dtk-active-deadline"':'')+'><strong>'+name+'</strong><span>'+value+'</span></div>');
  }
- return '<div class="dtk-schedule">'+(open?'<div class="dtk-between"><strong>'+escape(p.heading)+'</strong>'+dueLabel(dueAt(x,p.n))+'</div>':'')+
-  '<details'+(p.n===0?' open':'')+'><summary>Mentor schedule</summary><div class="dtk-deadlines">'+rows.join("")+'</div>'+
-  '<p class="dtk-caption">Each deadline starts when the document arrives. A corrected final draft gets another 2 days.</p></details></div>';
+ return '<div class="dtk-timeline">'+progress(x,p)+'<h2>Mentor deadlines</h2><div class="dtk-deadlines">'+rows.join("")+'</div>'+
+  '<p class="dtk-caption">Each deadline starts when you receive the file. Dates and times are shown in India Standard Time.</p></div>';
+}
+const uploadDialog='<dialog id="dtk-file-dialog" aria-labelledby="dtk-file-heading" aria-describedby="dtk-file-description"></dialog>';
+function deleteFileButton(project,file,index){
+ const peer=index===undefined;
+ const tag=peer?'data-delete-note="'+escape(file.id)+'"':'data-delete-upload="'+index+'"';
+ return '<button type="button" class="dtk-link dtk-delete-file" data-project="'+escape(project)+'" '+tag+' aria-haspopup="dialog" aria-label="Delete file '+escape(file.name)+'">Delete file</button>';
+}
+function askToDeleteUpload(d){
+ // Resolve the document by project and step (or the review by its own ID).
+ // Filenames can be identical on different workbooks and different drafts.
+ let payload,title,chapter,file,step,effect;
+ if("deleteNote" in d){
+  const own=myAttachments.find(n=>n.project===d.project&&n.id===d.deleteNote);
+  const source=browsing?reviews.find(r=>r.id===d.project):selected?.id===d.project?selected:null;
+  const note=(browsing?source?.sent:source?.feedback)?.find(n=>n.id===d.deleteNote&&n.canDelete===true);
+  if(!own&&!note)return;
+  file=own||note;
+  title=own?.title||source.title;
+  chapter=own?.chapter||source.chapter||source.name;
+  step="Peer feedback on "+draftName(file.draft);
+  effect=(own?.hasBody??!!note?.body)?"Your written feedback will stay in place.":"This feedback entry contains only the file, so the entry will also be removed.";
+  payload={id:d.project,note:file.id};
+ }else{
+  const x=selected,index=Number(d.deleteUpload);
+  if(browsing||editing||!x||x.id!==d.project||!Number.isInteger(index))return;
+  file=x.files[index];
+  if(file?.canDelete!==true||file.removed)return;
+  title=x.title;chapter=x.name;step=file.label;
+  effect=index===x.files.length-1?"This reopens the step so you can submit a replacement.":"This step will show “File withdrawn”. Later steps stay in place.";
+  payload={...version(x),index};
+ }
+ if(!file.name)return;
+ if(!$("file-dialog"))root.insertAdjacentHTML("beforeend",uploadDialog);
+ const dialog=$("file-dialog");
+ dialog.innerHTML='<h2 id="dtk-file-heading">Delete this file?</h2><div id="dtk-file-description">'+
+  '<p><strong>'+escape(title)+' · '+escape(step)+'</strong><br>'+escape(chapter)+'</p>'+
+  '<p class="dtk-upload-name"><bdi>'+escape(file.name)+'</bdi></p>'+
+  '<p>'+effect+' The proposal, student dates and other files will stay in place.</p>'+
+  '<p class="dtk-caption">You can’t undo this deletion. Anyone who already downloaded the file may still have a copy.</p></div>'+
+  '<div class="dtk-control"><button type="button" class="dtk-quiet" data-cancel-file autofocus>Cancel</button>'+
+  '<button type="button" class="dtk-confirm-file" data-confirm-file>Delete file</button></div>';
+ dialog.oncancel=()=>{dialog.onclick=null;};
+ dialog.onclick=event=>{
+  event.stopPropagation();
+  const button=event.target.closest("button");
+  if(!button||working)return;
+  dialog.onclick=null;
+  dialog.close();
+  if("confirmFile" in button.dataset)return mutate("deleteUpload",payload,"File deleted from "+title+" · "+step+".");
+ };
+ dialog.showModal();
+}
+function reviewUploads(){
+ if(!myAttachments.length)return "";
+ const rows=myAttachments.map(n=>'<div class="dtk-upload-row"><div><strong>'+escape(n.title)+' · '+draftName(n.draft)+'</strong>'+
+  '<small>'+escape(n.chapter)+' · '+escape(stamp(n.at))+' IST</small><bdi>'+escape(n.name)+'</bdi></div>'+
+  deleteFileButton(n.project,n)+'</div>').join("");
+ return '<details class="dtk-review-uploads"><summary>My review uploads ('+myAttachments.length+')</summary>'+rows+'</details>';
 }
 function noteCard(x,n){
  const link=n.name?'<button type="button" class="dtk-link" data-peer-attachment="'+escape(n.id)+'" data-project="'+escape(x.id)+'">↓ '+escape(n.name)+'</button>':'';
- return '<article class="dtk-peer-note"><h3>'+escape(n.by||"You")+' · '+draftName(n.draft)+'</h3><div class="dtk-small">'+escape(stamp(n.at))+' IST</div>'+
-  (n.body?'<p class="dtk-peer-text">'+escape(n.body)+'</p>':'')+link+'</article>';
+ const remove=n.name&&n.canDelete===true?deleteFileButton(x.id,n):"";
+ return '<article class="dtk-peer-note"><h3>'+escape(n.by||"You")+' · '+draftName(n.draft)+(n.withdrawnDraft?' (withdrawn copy)':'')+'</h3><div class="dtk-small">'+escape(stamp(n.at))+' IST</div>'+
+  (n.body?'<p class="dtk-peer-text">'+escape(n.body)+'</p>':'')+(link?'<div class="dtk-control">'+link+remove+'</div>':'')+'</article>';
 }
 function teamView(x,p){
  const members=x.reviewers||[],notes=x.feedback||[],hasControl=x.owner===profile.id&&p.owner!=="done";
@@ -323,9 +386,9 @@ function reviewBrowser(){
    let body='<div class="dtk-between"><div><h2>'+title+'</h2><p class="dtk-caption">Students · '+span(num(r.starts),num(r.ends))+'</p></div><div class="dtk-control">'+action+'</div></div>';
    if(has){
     body+='<h3 class="dtk-peer-topic">'+escape(r.topic)+'</h3>';
-    if(r.draft===null)body+='<p class="dtk-copy">Approved. The first draft will appear here when it is ready.</p>';
+    if(r.draft===null)body+='<p class="dtk-copy">'+(r.withdrawnDraft?'The draft was withdrawn.':'Approved.')+' A draft will appear here when it is ready.</p>';
     else {
-      const sent=r.sent?.some(n=>n.draft===r.draft);
+      const sent=r.sent?.some(n=>n.draft===r.draft&&!n.withdrawnDraft);
       const key=reviewKey(r);
       const saved=notesInProgress.get(key)||{};
       body+='<div class="dtk-between dtk-peer-current">'+button("draft","↓ Download "+draftName(r.draft),"dtk-quiet")+
@@ -341,7 +404,7 @@ function reviewBrowser(){
    }
    return '<article class="dtk-peer-row">'+body+'</article>';
  });
- return '<p class="dtk-copy">Choose another mentor’s workbook. The owner approves requests and keeps final approval. You can review the latest draft once your request is approved.</p>'+
+ return reviewUploads()+'<p class="dtk-copy">Choose another mentor’s workbook. The owner approves requests and keeps final approval. You can review the latest draft once your request is approved.</p>'+
   (cards.join("")||'<h2>No other workbooks are open for review yet.</h2>');
 }
 async function peerDownload(id,draft,note){
@@ -366,7 +429,8 @@ function sendFeedback(form){
  if(!doc)return;
  const {r,state}=doc;
  if(!state.text.trim()&&!state.file){inform("Write feedback or attach your marked-up document.",true);return;}
- return mutate("peerFeedback",{id:r.id,rev:r.rev,draft:r.draft,text:state.text.trim(),file:state.file},"Feedback sent to the owner and super mentor.");
+ const send=()=>mutate("peerFeedback",{id:r.id,rev:r.rev,draft:r.draft,text:state.text.trim(),file:state.file},"Feedback sent to the owner and super mentor.");
+ return state.file?confirmUpload(r.title,r.chapter,state.file.name,send):send();
 }
 function progress(x,p){
  const done=p.owner==="done";
@@ -391,7 +455,7 @@ function letter(x,n,kind){
 function draftPrompt(x,n){
  const p=phase(x,n);
  const needed=n===2?[1]:[1,n-2,n-1];
- const materials=needed.map(i=>{
+ const materials=needed.filter(i=>!x.files[i].removed).map(i=>{
   const f=x.files[i];
   return f.text?{document:f.label,text:f.text}:{document:f.label,attachment:f.name};
  });
@@ -413,12 +477,14 @@ function documentLabel(f){
 function fileRow(x,i,compact=false){
  const f=x.files[i];
  const title=compact?documentLabel(f):phase(x).owner==="done"?"Approved workbook":f.label;
- return '<div class="dtk-file"><div><strong>'+escape(title)+'</strong><small>'+escape(f.name)+'</small></div><button type="button" class="dtk-link" data-download="'+i+'" aria-label="Download '+escape(f.label)+'">↓ Download</button></div>'+(f.text?'<details><summary>Read '+escape(f.label.toLowerCase())+'</summary><div class="dtk-cardtext">'+escape(f.text)+'</div></details>':'');
+ if(f.removed)return '<div class="dtk-file dtk-withdrawn"><div><strong>'+escape(title)+'</strong><small>File withdrawn</small></div></div>';
+ const remove=f.canDelete===true?deleteFileButton(x.id,f,i):"";
+ return '<div class="dtk-file"><div><strong>'+escape(title)+'</strong><small><bdi>'+escape(f.name)+'</bdi></small></div><div class="dtk-control"><button type="button" class="dtk-link" data-download="'+i+'" aria-label="Download '+escape(f.label)+'">↓ Download</button>'+remove+'</div></div>'+(f.text?'<details><summary>Read '+escape(f.label.toLowerCase())+'</summary><div class="dtk-cardtext">'+escape(f.text)+'</div></details>':'');
 }
 function deleteControl(x,key,label){
  if(role!=="super")return "";
  if(pending?.id===x.id&&pending.key===key){
-  const caution=key==="entry"?"This removes all files, prompts and messages, stops reminders and frees "+span(x.a,x.b)+" for every subject.":key.startsWith("prompt-")?"The files, questionnaire and student dates will stay in place.":"This removes the portal copy. Future reminders are unchanged.";
+  const caution=key==="entry"?"This permanently removes the entire "+escape(x.title)+" proposal, all files, reviews, prompts and messages. It stops reminders and releases "+span(x.a,x.b)+".":key.startsWith("prompt-")?"The files, questionnaire and student dates will stay in place.":"This removes the portal copy. Future reminders are unchanged.";
   return '<div class="dtk-confirm" role="group" aria-label="Confirm deletion"><div><strong>'+escape(label)+'?</strong>'+caution+'</div><button type="button" data-cancel class="dtk-link">Cancel</button><button type="button" class="dtk-confirmed" data-confirm="'+escape(key)+'">Delete</button></div>';
  }
  return '<button type="button" class="dtk-link dtk-remove" data-delete="'+escape(key)+'">'+label+'</button>';
@@ -450,7 +516,7 @@ function materials(x,p){
  const indices=p.n===2?[1]:[p.n-2,p.n-1];
  if(p.n!==2&&!x.files[1].text)indices.push(1);
  const inputs=indices.map(i=>fileRow(x,i)).join("");
- const attachments=indices.filter(i=>!x.files[i].text).length;
+ const attachments=indices.filter(i=>!x.files[i].removed&&!x.files[i].text).length;
  const help=attachments?"Download and attach "+(attachments===1?"the file":"the files")+" in Claude with the prompt below. Pasted text is included in the prompt.":"The prompt includes the mentor’s text. Copy it into Claude, then check the draft before sending it back.";
  return '<p class="dtk-copy">'+help+'</p>'+inputs+promptTools(x,p.n);
 }
@@ -473,20 +539,24 @@ function sendForm(x,p){
  return '<form class="dtk-send" id="dtk-send" data-index="'+p.n+'" data-id="'+escape(x.id)+'"><div class="dtk-between"><label for="'+(asText?'dtk-response':'dtk-upload')+'" class="dtk-question">'+label+'</label><button type="button" class="dtk-link" data-mode>'+switchLabel+'</button></div>'+control+'<p class="dtk-issue" role="alert" id="dtk-file-error"></p><div class="dtk-actions"><button type="submit" class="dtk-primary">'+(final?'Send correction request':p.submit)+'</button>'+(final?'<button type="button" data-corrections class="dtk-link">Cancel</button>':'')+'</div></form>';
 }
 function currentTask(x,p){
+ const deadline=p.owner==="mentor"&&!x.files[p.n-1]?.removed?'<span class="dtk-deadline">'+dueLabel(dueAt(x,p.n))+'</span>':"";
  const mine=role===p.owner;
  if(p.owner==="done"){
-  return '<div class="dtk-state">✓ Final review complete</div><h2>Workbook approved</h2><p class="dtk-copy">The final workbook is ready. There are no more tasks or reminders.</p>'+fileRow(x,p.n-2);
+  const message=x.files[p.n-2].removed?"The approved file has been withdrawn.":"The final workbook is ready.";
+  return '<div class="dtk-state">✓ Final review complete</div><h2>Workbook approved</h2><p class="dtk-copy">'+message+' There are no more tasks or reminders.</p>'+fileRow(x,p.n-2);
  }
  if(!mine){
   const manager=role==="super";
-  const next=manager?"Waiting for "+escape(x.mentor):"You’re done for now";
+  const next=manager?"Waiting for "+escape(x.mentor):p.id===0?"Waiting for the questionnaire":p.id===2?"Waiting for draft 1":p.id===4?"Waiting for draft 2":p.id===9?"Waiting for corrections":"Waiting for the final draft";
   const handoff=manager?(p.id===1?"Questionnaire sent":"Draft sent for review"):p.id===0?"Idea submitted":p.id===2?"Questionnaire submitted":p.id===4?"First review submitted":p.id===6?"Second review submitted":"Corrections requested";
   const extra=manager?'':!mailReady?' Check back here for the next document.':" We’ll email you when "+(p.id===0?"your questionnaire":p.id===2?"draft 1":p.id===4?"draft 2":"the final draft")+" is ready.";
-  const wait=manager?p.wait:p.id===9?"The super mentor will make the corrections you requested.":p.wait.slice(p.wait.indexOf(". ")+2);
+  const wait=manager?p.wait:"The super mentor has your "+(p.id===0?"proposal":p.id===2?"completed questionnaire":p.id===9?"corrections":"review")+".";
 
-  return '<div class="dtk-state">✓ '+handoff+'</div><h2>'+next+'</h2><p class="dtk-copy">'+escape(wait+extra)+'</p>'+(manager&&mailReady?'<p class="dtk-caption">Next reminder if still pending · '+fridayLabel(fridayAfter(clock()))+'</p>':'');
+  const latest=x.files[p.n-1];
+  const upload=latest?.canDelete&&!latest.removed?'<h3 class="dtk-latest">Your latest upload</h3>'+fileRow(x,p.n-1):"";
+  return '<div class="dtk-state">✓ '+handoff+deadline+'</div><h2>'+next+'</h2><p class="dtk-copy">'+escape(wait+extra)+'</p>'+upload+(manager&&mailReady?'<p class="dtk-caption">Next reminder if still pending · '+fridayLabel(fridayAfter(clock()))+'</p>':'');
  }
- const top='<div class="dtk-state"><span class="dtk-dot"></span>Your turn</div><h2>'+p.heading+'</h2>';
+ const top='<div class="dtk-state"><span class="dtk-dot"></span>Your turn'+deadline+'</div><h2>'+p.heading+'</h2>';
  const note=mailReady&&role==="mentor"?'<p class="dtk-note">We’ll remind you every Friday at 5 pm EST until you respond.</p>':'';
  return top+materials(x,p)+sendForm(x,p)+note;
 }
@@ -509,17 +579,26 @@ function section(label,body,open=false){
 }
 function moreView(x,p){
  const manager=role==="super";
- const docs=x.files.map((f,i)=>fileRow(x,i,true)+(x.owner===profile.id&&i%2?'<button type="button" class="dtk-link" data-undo="'+i+'">Reopen '+escape(f.label.toLowerCase())+'</button>':"")).reverse().join("");
- const meta='<div class="dtk-small">'+escape(x.name)+' · Student dates '+span(x.a,x.b)+' · '+weekText(x.weeks)+'</div><div class="dtk-cardtext">'+escape(x.idea)+'</div>';
- let contents=section(docs?"Files and proposal":"Proposal details",docs+meta);
+ const reopening=pending?.id===x.id&&pending.ownerAction==="rewind"&&pending.keep>0;
+ const docs=x.files.map((f,i)=>fileRow(x,i,true)).reverse().join("");
+ const description='<div class="dtk-cardtext">'+escape(x.idea)+'</div>';
+ let contents=(docs?'<div class="dtk-panel dtk-history">'+docs+'</div>':'<p class="dtk-copy">No files uploaded yet.</p>')+
+   section("Proposal details",description,!docs);
  if(manager){
   const earlier=x.files.map((f,i)=>i%2?'':section(escape(f.label),promptTools(x,i),pending?.key==="prompt-"+i)).join("");
   const showPrompt=pending?.key.startsWith("prompt-")&&pending.key!=="prompt-"+p.n;
   if(earlier)contents+=section("Previous prompts",earlier,showPrompt);
   if(x.files.length)contents+=section("Messages",messagesPanel(x,p),!!pending&&!pending.ownerAction&&pending.key!=="entry"&&!pending.key.startsWith("prompt-")||!!x.showMail);
-  if(x.owner!==profile.id)contents+=section("Manage entry",deleteControl(x,"entry","Delete entry"),pending?.key==="entry");
   x.showMail=false;
  }
+ if(x.owner===profile.id){
+  const confirming=reopening||pending?.id===x.id&&(pending.ownerAction==="delete"||pending.ownerAction==="rewind"&&pending.keep===0&&x.files.length>1);
+  const reopen=x.files.map((f,i)=>i%2&&!f.removed?'<button type="button" class="dtk-link" data-undo="'+i+'">Reopen '+escape(f.label.toLowerCase())+'</button>':"").reverse().join("");
+  const manage=confirming?ownerConfirmation(x):'<div class="dtk-control">'+reopen+
+   (x.files.length>1?'<button type="button" class="dtk-link" data-undo="0">Start over</button>':'')+
+   '<button type="button" class="dtk-link dtk-remove" data-withdraw>Delete proposal</button></div>';
+  contents+=section("Manage proposal",manage,confirming);
+ }else if(manager)contents+=section("Manage proposal",deleteControl(x,"entry","Delete proposal"),pending?.key==="entry");
  $("more").hidden=false;
  $("more").innerHTML=contents;
 }
@@ -542,11 +621,13 @@ function editProposal(x){
 }
 function ownerTools(x){
  if(x.owner!==profile.id)return "";
+ if(pending?.id===x.id&&pending.ownerAction==="rewind"&&pending.keep===0&&x.files.length===1)return ownerConfirmation(x);
+ const edit='<button type="button" class="dtk-link" data-edit>Edit proposal</button>';
+ const replace=x.files.length===1?'<button type="button" class="dtk-link" data-undo="0">Request another questionnaire</button>':"";
+ return '<div class="dtk-control dtk-owner">'+edit+replace+'</div>';
+}
+function ownerConfirmation(x){
  const n=x.files.length;
- const edit='<button type="button" class="dtk-quiet" data-edit>Edit proposal</button>';
- const restart=n?'<button type="button" class="dtk-link" data-undo="0">'+(n===1?'Request another questionnaire':'Start over')+'</button>':"";
- const remove='<button type="button" class="dtk-link dtk-remove" data-withdraw>Delete proposal</button>';
- if(!pending?.ownerAction||pending.id!==x.id)return '<div class="dtk-control dtk-owner">'+edit+restart+remove+'</div>';
  const {ownerAction,keep}=pending;
  const deleting=ownerAction==="delete";
  const reset=keep===0;
@@ -571,11 +652,15 @@ function ownerAction(x,d){
  if("withdraw" in d)pending={id:x.id,key:"withdraw",ownerAction:"delete"};
  if("undo" in d){
   const keep=Number(d.undo);
-  if(!Number.isInteger(keep)||keep<0||keep>=x.files.length||keep>0&&keep%2===0)return;
+  if(!Number.isInteger(keep)||keep<0||keep>=x.files.length||keep>0&&(keep%2===0||x.files[keep].removed))return;
   pending={id:x.id,key:"undo",ownerAction:"rewind",keep};
  }
- render();top();
- $("reason")?.focus({preventScroll:true});
+ render();
+ if(pending){
+  const panel=root.querySelector(".dtk-confirm");
+  panel?.scrollIntoView?.({block:"nearest"});
+  ($("reason")||panel?.querySelector("[data-cancel]"))?.focus({preventScroll:true});
+ }
 }
 // Role and selection are presentation state. Only the server can commit a transition.
 function visibleEntries(){
@@ -587,14 +672,28 @@ function identify(id){
 }
 function switcher(){
  const choices=visibleEntries();
- if(choices.length<2)return "";
- const labels=choices.map(x=>{
+ const label=x=>{
   const p=phase(x);
-  const state=p.owner==="done"?"Approved":(x.owner===profile.id&&x.reviewers?.some(m=>m.status==="pending"))?"Review request":p.owner==="mentor"&&clock()>dueAt(x,p.n)?"Past due":role===p.owner?"Your turn":"Waiting";
-  const label=[state,role==="super"?x.mentor:null,x.topic].filter(Boolean).join(" · ");
-  return '<option value="'+escape(x.id)+'" '+(x===selected?"selected":"")+'>'+escape(label)+'</option>';
- });
- return '<label class="dtk-switch">Workbook<select id="dtk-picker">'+labels.join("")+'</select></label>';
+  return p.owner==="done"?"Approved":x.owner===profile.id&&x.reviewers?.some(m=>m.status==="pending")?"Review request":
+    p.owner===role?(p.owner==="mentor"&&clock()>dueAt(x,p.n)?"Past due":"Your turn"):p.owner==="mentor"?"With mentor":"With super mentor";
+ };
+ const options=choices.map(x=>'<option value="'+escape(x.id)+'" '+(x===selected?"selected":"")+'>'+escape(x.title+" · "+x.topic+" · "+label(x))+'</option>').join("");
+ const rows=choices.map(x=>{
+  const state=label(x);
+  const person=role==="super"?escape(x.mentor)+" · ":"";
+  return '<button type="button" data-book="'+escape(x.id)+'" aria-pressed="'+(x===selected)+'" style="--subject-colour:'+subjectColour(x.title)+'">'+
+   '<strong><i></i>'+escape(x.title)+'</strong><span>'+escape(x.topic)+'</span><small>'+person+state+'</small></button>';
+ }).join("");
+ return '<div class="dtk-book-list">'+rows+'</div><label class="dtk-switch">Workbook<select id="dtk-picker">'+options+'</select></label>';
+}
+function bookHeader(x,p){
+ const tabs=[["task","Current task"],["files","Files"],["schedule","Schedule"]];
+ const owner=role==="super"?' · '+escape(x.mentor):'';
+ return '<div class="dtk-book-head"><div class="dtk-between"><div class="dtk-course" style="--subject-colour:'+subjectColour(x.title)+'"><i></i>'+
+   escape(cleanTitle(x))+' · Class 8'+owner+'</div>'+ownerTools(x)+'</div>'+
+   '<h2>'+escape(x.topic)+'</h2><p>'+escape(x.name)+' · '+pageLabel(x.from,x.to)+'</p>'+
+   '<div class="dtk-book-nav" role="group" aria-label="Workbook sections">'+tabs.map(([key,label])=>
+    '<button type="button" data-pane="'+key+'" aria-pressed="'+(key===pane)+'">'+label+'</button>').join("")+'</div></div>';
 }
 function top(){
  const y=root.getBoundingClientRect?.().top;
@@ -622,10 +721,12 @@ function render(){
  $("new").innerHTML='<span aria-hidden="true">+</span>'+(prior?"Propose another workbook":"Propose a workbook");
  $("more").innerHTML="";
  $("more").hidden=true;
- $("year").hidden=!survey&&!reserved.length;
+ $("library").hidden=true;
+ $("library").innerHTML="";
+ $("space").dataset.layout=survey||browsing||!selected?"single":"book";
+ $("year").hidden=browsing||(!survey&&(!selected||pane!=="schedule"));
  if(!$("year").hidden&&!browsing)syncYear();
- $("year-label").hidden=true;
- $("heading").textContent=survey?(editingId?"Edit proposal":"Propose a workbook"):selected?.topic||"Workbook proposals";
+ $("heading").textContent=survey?(editingId?"Edit proposal":"Propose a workbook"):"Workbook studio";
  stage.setAttribute("aria-label",survey?"Workbook proposal":manager?"Super mentor task":"Mentor task");
  if(browsing){
   $("heading").textContent="Peer reviews";
@@ -649,11 +750,18 @@ function render(){
   return;
  }
  const x=selected,p=phase(x);
- $("step").innerHTML=progress(x,p);
- const person=manager?'<strong>'+escape(x.mentor)+'</strong> · ':'';
- const context=person+escape(cleanTitle(x))+' · '+escape(x.name)+' · '+pageLabel(x.from,x.to)+' · Students '+span(x.a,x.b)+' · '+weekText(x.weeks);
- stage.innerHTML=switcher()+'<div class="dtk-meta">'+context+'</div>'+ownerTools(x)+schedule(x,p)+teamView(x,p)+'<div class="dtk-task">'+currentTask(x,p)+'</div>';
- moreView(x,p);
+ $("step").innerHTML="";
+ $("library").innerHTML=switcher();
+ $("library").hidden=false;
+ let body="";
+ if(pane==="task"){
+  body='<div class="dtk-task">'+currentTask(x,p)+'</div>'+teamView(x,p);
+ }else if(pane==="schedule"){
+  body='<div class="dtk-period"><strong>Student dates</strong><span>'+span(x.a,x.b)+' · '+weekText(x.weeks)+'</span></div>'+schedule(x,p);
+ }else{
+  moreView(x,p);
+ }
+ stage.innerHTML=bookHeader(x,p)+body;
 }
 function resetSurvey(){
  editingId=null;editVersion=null;restartOnSave=false;
@@ -678,7 +786,8 @@ function errorText(error){
  return typeof msg==="string"&&msg.length<350?msg:"Unable to complete this action. Refresh and try again.";
 }
 async function fetchEntries(preferred){
- const {items,busy:slots,mailReady:delivery,reviews:directory}=await request("list");
+ const {items,busy:slots,mailReady:delivery,reviews:directory,myAttachments:uploads}=await request("list");
+ myAttachments=Array.isArray(uploads)?uploads:[];
  reviews=directory||[];
  for(const key of notesInProgress.keys()){
    if(!reviews.some(r=>r.status==="approved"&&reviewKey(r)===key))notesInProgress.delete(key);
@@ -739,6 +848,7 @@ async function mutate(action,payload,message){
   const reopen=action==="rewind"&&payload.keep?selected?.files[payload.keep]:null;
   const result=await request(action,payload);
   saved=true;
+  if(["submit","rewind","delete","edit","propose"].includes(action)||action==="deleteUpload"&&result?.reopened)pane="task";
   pending=null;
   if(action==="propose"||action==="edit"||action==="delete"){resetSurvey();editing=false;}
   if(action==="peerFeedback")notesInProgress.delete(reviewKey(payload));
@@ -796,6 +906,22 @@ function submitStep(x,n,doc){
  if(role==="mentor"?x.owner!==profile.id:!admin)return;
  return mutate("submit",{id:x.id,n,rev:x.rev,text:doc.text||"",changes:!!doc.changes,...(doc.file?{file:doc.file}:{})},"");
 }
+function confirmUpload(subject,chapter,filename,send){
+ if(!$("file-dialog"))root.insertAdjacentHTML("beforeend",uploadDialog);
+ const dialog=$("file-dialog");
+ dialog.innerHTML='<h2 id="dtk-file-heading">Upload to '+escape(subject)+'?</h2><div id="dtk-file-description"><p>'+escape(chapter)+'</p>'+
+  '<p class="dtk-upload-name"><bdi>'+escape(filename)+'</bdi></p></div><div class="dtk-control"><button type="button" class="dtk-quiet" data-cancel-file autofocus>Cancel</button>'+
+  '<button type="button" class="dtk-primary" data-send-file>Upload to '+escape(subject)+'</button></div>';
+ dialog.oncancel=()=>{dialog.onclick=null;};
+ dialog.onclick=event=>{
+  event.stopPropagation();
+  const button=event.target.closest("button");
+  if(!button||working)return;
+  dialog.onclick=null;dialog.close();
+  if("sendFile" in button.dataset)return send();
+ };
+ dialog.showModal();
+}
 function sendDocument(form){
  const x=selected;
  if(!x||x.id!==form.dataset.id)return;
@@ -813,10 +939,11 @@ function sendDocument(form){
   doc.text=validText("response","Enter your response or upload a file.");
   if(!doc.text)return;
  }
+ if(doc.file)return confirmUpload(x.title,x.name,doc.file.name,()=>submitStep(x,p.n,doc));
  return submitStep(x,p.n,doc);
 }
 async function fetchFile(x,index){
- if(!x?.files[index]||!Number.isInteger(index)||working)return;
+ if(!x?.files[index]||x.files[index].removed||!Number.isInteger(index)||working)return;
  busy(true,"Downloading…");
  try{await download(x.id,index);}
  catch(err){inform(errorText(err),true);}
@@ -829,6 +956,15 @@ root.addEventListener("click",e=>{
  if("refresh" in d)return refresh();
  if(!loaded||failedSync)return;
  inform();
+ if(!editing&&!browsing&&x&&"pane" in d&&["task","files","schedule"].includes(d.pane)){
+  pending=null;pane=d.pane;render();
+  root.querySelector('[data-pane="'+pane+'"]')?.focus({preventScroll:true});
+  return;
+ }
+ if(!editing&&!browsing&&"book" in d&&visibleEntries().some(v=>v.id===d.book)){
+  pending=null;pane="task";identify(d.book);render();top();return;
+ }
+ if("deleteUpload" in d||"deleteNote" in d)return askToDeleteUpload(d);
  if("browse" in d){browsing=true;pending=null;render();top();return;}
  if("peerAttachment" in d)return peerDownload(d.project,null,d.peerAttachment);
  if("decision" in d&&x&&!browsing&&x.owner===profile.id){
@@ -841,7 +977,7 @@ root.addEventListener("click",e=>{
  if("peer" in d&&browsing){
    const r=reviews.find(v=>v.id===d.project);
    if(!r)return;
-   if(d.peer==="draft")return peerDownload(r.id,r.draft);
+   if(d.peer==="draft")return r.draft===null?undefined:peerDownload(r.id,r.draft);
    if(d.peer==="clearFile"){
      const doc=reviewDraft(button.closest("form"));
      if(doc)delete doc.state.file;
@@ -867,7 +1003,7 @@ root.addEventListener("click",e=>{
   if(role===d.role&&browsing){browsing=false;render();top();return;}
   if(role===d.role&&!editing)return;
   browsing=false;
-  role=d.role;
+  pane="task";role=d.role;
   resetSurvey();
   identify(x?.id);
   editing=role==="mentor"&&!selected;
@@ -937,7 +1073,7 @@ root.addEventListener("change",e=>{
  if(field.id==="dtk-restart"&&editingId){restartOnSave=field.checked;return;}
  if(field.name==="target"){target=Number(field.value);return;}
  if(field.id==="dtk-picker"){
-  identify(field.value);
+  pane="task";identify(field.value);
   pending=null;inform();
   return render();
  }

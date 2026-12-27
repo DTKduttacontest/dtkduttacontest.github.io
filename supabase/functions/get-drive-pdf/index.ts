@@ -29,6 +29,7 @@ Deno.serve(async (request) => {
     } else {
       return error("Choose a submission or workbook PDF.");
     }
+    if (!driveFileId) return error("This PDF has been withdrawn.", 404);
     const driveResponse = await streamDrivePdf(await googleAccessToken(), driveFileId);
     const headers = new Headers(corsHeaders);
     headers.set("Content-Type", "application/pdf");
@@ -37,6 +38,8 @@ Deno.serve(async (request) => {
     if (length) headers.set("Content-Length", length);
     return new Response(driveResponse.body, { status: 200, headers });
   } catch (caught) {
-    return error(caught instanceof Error ? caught.message : "The PDF could not be opened.", 400);
+    const message = caught instanceof Error ? caught.message : "The PDF could not be opened.";
+    console.error("PDF delivery failed: " + message);
+    return error(message, 400);
   }
 });

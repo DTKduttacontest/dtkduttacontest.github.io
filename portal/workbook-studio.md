@@ -2,6 +2,14 @@
 
 Open /portal/?workbook=studio with an approved mentor or administrator account. Administrators use Manage all for the super mentor tasks and My workbooks to make their own proposals.
 
+## Finding and removing a file
+
+Select a workbook in the list or use the workbook picker on a phone. Current task shows the next action and any deadline. Schedule contains the student dates, handoff timeline and school calendar. Check the subject, chapter and filename in the confirmation before uploading.
+
+Open Files, locate your upload, and choose Delete file. Confirm the subject and filename. Deleting the latest upload reopens the step for a replacement. Withdrawing an older upload keeps later work and the booked dates. Peer reviewers can use Peer reviews → My review uploads to remove an attachment. Written feedback stays with the review.
+
+On the main portal, open the subject and expand Manage my PDFs. Students can remove their own submissions and staff can remove workbook PDFs they uploaded. If the current workbook is removed, the newest remaining version becomes current. The portal keeps submission dates and comments. It moves individual PDFs to Drive trash and leaves shared folders intact.
+
 ## Handoffs
 
 Each subject can have one workbook, including approved work. History and Civics share a reservation. The calendar uses a different colour for each subject and lists the chapter and dates alongside it. Student dates cannot overlap across subjects.
@@ -14,13 +22,13 @@ Use portal/workbook-calendar.js for teaching dates and breaks. Run `node tests/c
 
 Open My workbooks, choose the workbook and select Edit proposal. Changing the topic, description, chapter, student duration or return target keeps existing files unless the proposer confirms a restart. Switching subject ends previous peer access. Dates and subject change together, so a conflict leaves the original reservation intact.
 
-Request another questionnaire lets the proposer explain what should change. After later stages this action is labelled Start over. It keeps the proposal and dates, clears the old documents and reviews, and returns the task to the super mentor. Under Files and proposal, reopening a response keeps the document it answers and its original deadline. All later work is removed on confirmation. Delete proposal releases the subject and the dates. Download any files you want to keep before confirming removal.
+Request another questionnaire lets the proposer explain what should change. After later stages this action is labelled Start over. It keeps the proposal and dates, clears the old documents and reviews, and returns the task to the super mentor. Under Files → Manage proposal, reopening a response keeps the document it answers and its original deadline. All later work is removed on confirmation. Delete proposal releases the subject and the dates. Download any files you want to keep before confirming removal.
 
 ## Preparing the workbook
 
 The super mentor copies the questionnaire prompt into ChatGPT and returns the questionnaire to the portal. The mentor's one to four week return target starts when the questionnaire arrives. The super mentor uses the completed answers with Claude outside the portal, then uploads the first draft. Two rounds of mentor feedback lead to a final draft. The mentor can approve or request further changes. Only explicit approval finishes the workflow. Student publication is a separate action.
 
-Mentor schedule shows the dates in Indian Standard Time. Allow the chosen 1–4 weeks for the questionnaire, 7 days for Draft 1, 4 days for Draft 2, and 2 days for the final review or each corrected final draft. Count calendar days from the actual delivery of each document. A missed date does not close a task. Student dates are independent of these deadlines.
+Schedule shows the dates in Indian Standard Time. Allow the chosen 1–4 weeks for the questionnaire, 7 days for Draft 1, 4 days for Draft 2, and 2 days for the final review or each corrected final draft. Count calendar days from the actual delivery of each document. A missed date does not close a task. Student dates are independent of these deadlines.
 
 ## Peer reviews
 
@@ -32,7 +40,7 @@ Deleting a prompt or message hides its portal copy. Deleting the entire project 
 
 ## Backend
 
-Apply the studio migrations in order, including studio_peer_reviews and studio_proposal_changes. Deploy supabase/functions/workbook-studio with gateway JWT verification disabled for this function only. It validates portal JWTs using Auth and checks roles and ownership against profiles. The internal worker uses one-time database tickets. Direct browser access to tables and files is disabled.
+Apply the studio migrations in order, including studio_peer_reviews, studio_proposal_changes and uploader_file_controls. Deploy delete-portal-upload and get-drive-pdf with gateway JWT verification enabled. Deploy supabase/functions/workbook-studio with gateway JWT verification disabled for this function only. It validates portal JWTs using Auth and checks roles and ownership against profiles. The internal worker uses one-time database tickets. Direct browser access to tables and files is disabled.
 
 Ready messages are queued on handoff. The reminder job runs at 22:00 UTC on Fridays, fixed 5 pm EST throughout the year. It checks for an open mentor task. A five-minute worker retries outstanding deliveries. Responses cancel pending mail for that task. The destination always comes from the approved owner's verified account.
 

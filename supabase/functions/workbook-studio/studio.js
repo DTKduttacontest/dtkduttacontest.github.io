@@ -40,7 +40,7 @@ async function reviewData(db,me,projects){
   const admin=me.role==="admin";
   const own=projects.filter(p=>admin||p.owner===me.id).map(p=>p.id);
   const readMembers=()=>db.from("studio_reviewers").select("project,reviewer,status,changed_at");
-  const readNotes=()=>db.from("studio_feedback").select("id,project,draft,author,body,name,created_at").order("created_at",{ascending:false});
+  const readNotes=()=>db.from("studio_feedback").select("id,project,draft,withdrawn_draft,author,body,name,created_at").order("created_at",{ascending:false});
   const [mine,team,notes,sent]=await Promise.all([
     result(readMembers().eq("reviewer",me.id)),
     own.length?result(readMembers().in("project",own)):[],
@@ -50,13 +50,24 @@ async function reviewData(db,me,projects){
   const ids=[...new Set([...team.map(t=>t.reviewer),...notes.map(n=>n.author)].filter(Boolean))];
   const names=ids.length?await result(db.from("profiles").select("id,display_name").in("id",ids)):[];
   const label=id=>names.find(n=>n.id===id)?.display_name||"Mentor";
+  const describe=n=>({id:n.id,draft:n.draft??n.withdrawn_draft,withdrawnDraft:n.withdrawn_draft!=null,
+    body:n.body,name:n.name,canDelete:n.author===me.id&&!!n.name,at:Date.parse(n.created_at)});
+  // Authors can withdraw their own attachments even after a review closes.
+  // Do not disclose the draft, proposal or other people's feedback here.
+  const myAttachments=sent.filter(n=>n.name).map(n=>{
+    const p=projects.find(p=>p.id===n.project);
+    return {id:n.id,project:n.project,title:p?.title||"Workbook",chapter:p?.chapter||"",
+      draft:n.draft??n.withdrawn_draft,name:n.name,at:Date.parse(n.created_at),hasBody:!!n.body};
+  });
+  const active=projects.filter(p=>!p.done&&latest(p)!==null&&mine.some(m=>m.project===p.id&&m.status==="approved"));
+  const existing=active.length?await result(db.from("studio_documents").select("project,n,withdrawn_at").in("project",active.map(p=>p.id))):[];
   function inbox(p){
     return {
       reviewers:team.filter(m=>m.project===p.id&&m.status!=="withdrawn").map(m=>({
         id:m.reviewer,name:label(m.reviewer),status:m.status,revision:m.changed_at
       })),
       feedback:notes.filter(n=>n.project===p.id).map(n=>({
-        id:n.id,draft:n.draft,by:label(n.author),body:n.body,name:n.name,at:Date.parse(n.created_at)
+        ...describe(n),by:label(n.author)
       }))
     };
   }
@@ -65,13 +76,14 @@ async function reviewData(db,me,projects){
     const row={id:p.id,rev:p.rev??0,title:p.title,chapter:p.chapter,starts:p.starts,ends:p.ends,status:m?.status||"none",revision:m?.changed_at};
     if(row.status==="approved"){
       row.topic=p.topic;
-      row.draft=latest(p);
+      row.withdrawnDraft=existing.some(d=>d.project===p.id&&d.n===latest(p)&&!!d.withdrawn_at);
+      row.draft=row.withdrawnDraft?null:latest(p);
       row.due=row.draft!==null&&p.turn%2===1?reviewDue(p.turn,p.changed_at,p.target):null;
-      row.sent=sent.filter(n=>n.project===p.id).map(n=>({id:n.id,draft:n.draft,body:n.body,name:n.name,at:Date.parse(n.created_at)}));
+      row.sent=sent.filter(n=>n.project===p.id).map(describe);
     }
     return row;
   });
-  return {inbox,reviews};
+  return {inbox,reviews,myAttachments};
 }
 async function membership(db,me,p,q){
   check(!p.done,"This workbook is already approved.",409);
@@ -115,6 +127,8 @@ function filename(file){
 async function feedback(db,me,p,q,file){
   await checkPeer(db,me,p);
   check(latest(p)!==null&&q.draft===latest(p),"A newer draft is available. Refresh before sending feedback.",409);
+  const draft=await result(db.from("studio_documents").select("withdrawn_at").eq("project",p.id).eq("n",q.draft).maybeSingle());
+  check(draft&&!draft.withdrawn_at,"That draft has been withdrawn. Refresh before continuing.",409);
   const body=file&&!q.text?null:valid(q.text,20000);
   const name=file?filename(file):null;
   const path=file?p.id+"/feedback-"+crypto.randomUUID():null;
@@ -124,6 +138,7 @@ async function feedback(db,me,p,q,file){
   return {};
 }
 async function signedFile(db,f){
+  check(f?.path,"This file has been withdrawn.",404);
   const signed=await result(db.storage.from(bucket).createSignedUrl(f.path,90,{download:true}));
   return {url:signed.signedUrl,name:f.name};
 }
@@ -132,22 +147,25 @@ async function list(db,me){
   const health=await result(db.from("studio_health").select("provider").maybeSingle());
   const mailReady=["gmail","resend","apps_script"].includes(health?.provider);
   const projects=await result(db.from("studio_projects").select("id,title,i,weeks,starts,ends,owner,turn,done,chapter,topic,changed_at,target,rev").order("starts"));
-  const {reviews,inbox}=await reviewData(db,me,projects);
+  const {reviews,inbox,myAttachments}=await reviewData(db,me,projects);
   const busy=projects.map(p=>({id:p.id,title:p.title,i:p.i,weeks:p.weeks,starts:p.starts,ends:p.ends,a:Date.parse(p.starts)/86400000,b:Date.parse(p.ends)/86400000}));
   let query=db.from("studio_projects").select("*").order("changed_at",{ascending:false});
   if(!admin)query=query.eq("owner",me.id);
   const rows=await result(query);
-  if(!rows.length)return {items:[],busy,mailReady,reviews};
+  if(!rows.length)return {items:[],busy,mailReady,reviews,myAttachments};
   const ids=rows.map(r=>r.id);
   const [docs,owners,removed,messages]=await Promise.all([
-    result(db.from("studio_documents").select("project,n,name,label,changes,text_content,created_at").in("project",ids).order("n")),
+    result(db.from("studio_documents").select("project,n,actor,name,label,changes,text_content,created_at,withdrawn_at").in("project",ids).order("n")),
     admin?result(db.from("profiles").select("id,display_name").in("id",[...new Set(rows.map(p=>p.owner))])):[me],
     admin?result(db.from("studio_hidden").select("project,key").in("project",ids)):[],
     admin?result(db.from("studio_mail").select("*").in("project",ids).order("created_at",{ascending:false})):[]
   ]);
   const items=rows.map(p=>{
     const mentor=owners.find(o=>o.id===p.owner)?.display_name||"Mentor";
-    const files=docs.filter(d=>d.project===p.id).map(d=>({name:d.name,label:d.label,at:Date.parse(d.created_at),text:d.text_content||"",changes:d.changes}));
+    const files=docs.filter(d=>d.project===p.id).map(d=>({
+      name:d.name,label:d.label,at:Date.parse(d.created_at),text:d.text_content||"",changes:d.changes,
+      removed:!!d.withdrawn_at,canDelete:d.actor===me.id&&!d.withdrawn_at&&d.text_content==null
+    }));
     check(files.length===p.turn,"A document just changed. Refresh to see the current task.",409);
     const hidden=removed.filter(r=>r.project===p.id).map(r=>r.key);
     const mail=messages.filter(m=>m.project===p.id&&!hidden.includes(m.id)).map(m=>({
@@ -157,7 +175,7 @@ async function list(db,me){
     const {id,owner,title,i,weeks,topic,idea,target}=p;
     return {id,owner,mentor,title,i,weeks,topic,idea,target,rev:p.rev??0,revisionNote:p.revision_note||"",created:Date.parse(p.created_at),files,...inbox(p),removed:hidden,messages:mail};
   });
-  return {items,busy,mailReady,reviews};
+  return {items,busy,mailReady,reviews,myAttachments};
 }
 async function submit(db,me,p,q,file){
   const n=q.n;
@@ -227,6 +245,32 @@ async function ownerAction(db,slots,me,p,q){
   return await result(db.rpc("studio_owner_action",{book_id:p.id,actor_id:me.id,expected_turn:p.turn,
     expected_rev:rev,operation:q.action,details}));
 }
+// The browser supplies a position and a revision, never a storage path.
+// Ownership is checked again under the project lock before changing any row.
+async function deleteUpload(db,me,p,q){
+  const peer=q.note!==undefined;
+  let item;
+  if(peer){
+    check(typeof q.note==="string"&&uuid.test(q.note)&&q.index===undefined);
+    item=await result(db.from("studio_feedback").select("path").eq("project",p.id)
+      .eq("id",q.note).eq("author",me.id).maybeSingle());
+  }else{
+    check(Number.isInteger(q.index)&&q.index>=0&&q.index<p.turn,"Select an existing file.");
+    check(q.rev===p.rev&&q.n===p.turn,"The workbook changed. Refresh before removing a file.",409);
+    item=await result(db.from("studio_documents").select("path,text_content").eq("project",p.id)
+      .eq("n",q.index).eq("actor",me.id).maybeSingle());
+  }
+  check(item?.path&&item.text_content==null&&item.path.startsWith(p.id+"/"),"You can only delete a file you uploaded.",403);
+  const outcome=await result(db.rpc("studio_delete_upload",{book_id:p.id,actor_id:me.id,
+    expected_turn:p.turn,expected_rev:p.rev,file_index:peer?null:q.index,note_id:peer?q.note:null}));
+  // The transaction has already revoked access and queued private storage cleanup.
+  // A temporary storage outage leaves that job for the existing retry worker.
+  try{
+    const {error}=await db.storage.from(bucket).remove([item.path]);
+    if(!error)await db.from("studio_cleanup").delete().eq("path",item.path);
+  }catch{/* The queue owns retries. */}
+  return outcome;
+}
 async function route(db,slots,me,q,file){
   const admin=me.role==="admin";
   check(q&&typeof q.action==="string"&&(!file||["submit","peerFeedback"].includes(q.action)));
@@ -238,6 +282,7 @@ async function route(db,slots,me,q,file){
   check(uuid.test(id));
   const p=await result(db.from("studio_projects").select("*").eq("id",id).maybeSingle());
   check(p,"Workbook not found.",404);
+  if(q.action==="deleteUpload")return await deleteUpload(db,me,p,q);
   if(["edit","rewind","delete"].includes(q.action)){
     check(admin||p.owner===me.id,"Workbook not found.",404);
     return await ownerAction(db,slots,me,p,q);

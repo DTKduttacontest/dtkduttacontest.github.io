@@ -13,15 +13,40 @@ const slot=p=>{
  const [starts,ends,chapter]=slots[[p.title,p.i,p.weeks].join('|')];
  return {id:p.id,title:p.title,i:p.i,weeks:p.weeks,starts,ends,chapter,a:Date.parse(starts)/86400000,b:Date.parse(ends)/86400000};
 };
-async function setup(who='mentor',projects=structuredClone([history,physics])){
- const events=[], nodes={}, handles={};
- const node=key=>nodes[key]??={innerHTML:'',textContent:'',value:'',dataset:{},hidden:true,disabled:false,id:key.slice(1),setAttribute(){},removeAttribute(){},select(){},focus(){},setCustomValidity(){},reportValidity(){},querySelector:node};
+async function setup(who='mentor',projects=structuredClone([history,physics]),{reviews=[],myAttachments=[]}={}){
+ const events=[], nodes={}, handles={},downloads=[];
+ const node=key=>nodes[key]??={innerHTML:'',textContent:'',value:'',dataset:{},hidden:true,disabled:false,id:key.slice(1),setAttribute(){},removeAttribute(){},select(){},focus(){},setCustomValidity(){},reportValidity(){},querySelector:node,showModal(){this.open=true},close(){this.open=false}};
  const container={querySelector:()=>({querySelector:node,addEventListener:(key,handler)=>handles[key]=handler,querySelectorAll:()=>[],setAttribute(){},getBoundingClientRect:()=>({top:0})})};
  const request=async(action,q={})=>{
-  if(action==='list')return structuredClone({items:projects.filter(p=>who==='admin'||p.owner===who),busy:projects.map(slot),mailReady:true,reviews:[]});
+  if(action==='list')return structuredClone({items:projects.filter(p=>who==='admin'||p.owner===who),busy:projects.map(slot),mailReady:true,reviews,myAttachments});
   events.push({action,...q});
   if(action==='propose')return {id:'new-book'};
+  if(action==='peerFeedback'){
+   const r=reviews.find(r=>r.id===q.id&&r.rev===q.rev&&r.status==='approved'&&r.draft===q.draft);
+   if(!r)throw new Error('Unavailable draft');
+   r.sent.push({id:'outgoing',at:Date.now(),body:q.text,draft:q.draft,name:q.file?.name,canDelete:!!q.file});
+   return {};
+  }
   const p=projects.find(p=>p.id===q.id);
+  if(action==='deleteUpload'){
+   if(q.note){
+    const at=myAttachments.findIndex(n=>n.project===q.id&&n.id===q.note);
+    if(at<0)throw new Error('Unowned attachment');
+    myAttachments.splice(at,1);
+    for(const view of reviews.filter(r=>r.id===q.id)){
+     const n=view.sent?.find(n=>n.id===q.note);
+     if(n){n.name=null;n.canDelete=false;}
+    }
+   }else{
+    if(p.rev!==q.rev||q.n!==p.files.length||!p.files[q.index]?.canDelete)throw new Error('Invalid file');
+    if(q.index===q.n-1){
+     p.files.pop();
+     for(const n of p.feedback.filter(n=>n.draft===q.index))n.withdrawnDraft=true;
+    }else Object.assign(p.files[q.index],{removed:true,canDelete:false});
+    p.rev++;
+   }
+   return {reopened:!q.note&&q.index===q.n-1};
+  }
   if(!p||p.owner!==who||q.n!==p.files.length||p.rev!==q.rev)throw new Error('Invalid edit version or owner');
   if(action==='edit'){
    const {id,n,rev,restart,...fields}=q;
@@ -30,12 +55,12 @@ async function setup(who='mentor',projects=structuredClone([history,physics])){
    Object.assign(p,fields);if(restart)p.files=[];
   }else if(action==='rewind'){ p.files=p.files.slice(0,q.keep);p.revisionNote=q.reason; }
   else if(action==='delete')projects.splice(projects.indexOf(p),1);
-  else if(action==='submit')p.files.push({label:'Updated',text:q.text,at:Date.now(),name:'updated.txt',changes:false});
+  else if(action==='submit')p.files.push({label:files(q.n+1)[q.n]?.label||'Updated',text:q.text,at:Date.now(),name:q.file?.name||'updated.txt',changes:false,canDelete:!!q.file});
   else throw new Error('Unsupported offline action '+action);
   ++p.rev;
   return {id:q.id};
  };
- await mountStudio(container,{profile:{id:who,role:who==='admin'?'admin':'mentor'},request,download:async()=>{throw new Error('No downloads')}});
+ await mountStudio(container,{profile:{id:who,role:who==='admin'?'admin':'mentor'},request,download:async(...args)=>downloads.push(args)});
  const get=k=>node('#dtk-'+k);
  const ui=()=>get('main').innerHTML;
  const click=dataset=>handles.click({target:{closest:()=>({type:'button',dataset})}});
@@ -45,7 +70,18 @@ async function setup(who='mentor',projects=structuredClone([history,physics])){
  const submit=(key='form',dataset={})=>handles.submit({target:{id:'dtk-'+key,dataset},preventDefault(){}});
  const tile=title=>[...ui().matchAll(/<button[^>]*data-subject="(\d+)"[^>]*>.*?<\/button>/gs)].find(m=>+m[1]===indexOf(title))?.[0]??'';
  const picker=(i,w)=>[...ui().matchAll(/<button[^>]*data-index="(\d+)" data-weeks="(\d+)"[^>]*>.*?<\/button>/gs)].find(m=>+m[1]===i&&+m[2]===w)?.[0]??'';
- return {get,ui,click,choose,fill,submit,change,events,tile,picker,projects};
+ const dialog=get('file-dialog');
+ const answer=confirm=>dialog.onclick?.({stopPropagation(){},target:{closest:()=>({dataset:!confirm?{cancelFile:''}:dialog.innerHTML.includes('data-send-file')?{sendFile:''}:{confirmFile:''}})}});
+ const attach=file=>{
+  const target=get('upload');
+  target.files=file?[file]:[];
+  return handles.change({target});
+ };
+ const sendReview=(review,text,file)=>handles.submit({preventDefault(){},target:{
+  dataset:{review},querySelector:sel=>sel==='textarea'?{value:text}:{files:file?[file]:[]}
+ }});
+ const pick=value=>handles.change({target:{id:'dtk-picker',value}});
+ return {get,ui,click,choose,fill,submit,change,events,tile,picker,projects,dialog,answer,pick,downloads,attach,sendReview};
 }
 test('proposer controls, reviewed documents and subject locks follow the saved version',async()=>{
 const a1=await setup();
@@ -85,14 +121,17 @@ a.match(legend,/History/);a.match(legend,/Physics/);
 await a1.click({index:'2',weeks:'2'});
 a.match(a1.ui(),/12 Jul.*25 Jul|12.*25 Jul/);
 await a1.click({backWork:''});
+await a1.click({pane:'files'});
 await a1.click({withdraw:''});await a1.click({cancel:''});a.equal(a1.events.length,2);
 await a1.click({withdraw:''});await a1.click({ownerConfirm:''});a.equal(a1.events.at(-1).action,'delete');
 a.match(a1.tile('History'),/History/);a.doesNotMatch(a1.tile('History'),/disabled/);
 const b=await setup();await b.click({edit:''});b.projects[0].rev++;await b.click({refresh:''});
 a.match(b.get('notify').textContent,/changed while/);
 const c=await setup('mentor',structuredClone([{...history,files:files(8)}]));
+await c.click({pane:'files'});
 a.match(c.get('more').innerHTML,/Reopen completed questionnaire/);
-await c.click({undo:'1'});a.match(c.ui(),/later drafts/);await c.click({ownerConfirm:''});
+await c.click({undo:'1'});a.match(c.get('more').innerHTML,/later drafts/);await c.click({ownerConfirm:''});
+await c.click({pane:'task'});
 a.equal(c.projects[0].files.length,1);a.match(c.ui(),/Step 1/);
 c.fill('response','Updated');await c.submit('send',{id:'history-team',index:'1'});
 a.equal(c.projects[0].files[1].text,'Updated');
@@ -148,4 +187,210 @@ for(const title of ['Physics','Biology','History']){
 alert.projects.push({...physics,id:'biology',title:'Biology',i:2});
 await alert.click({refresh:''});
 a.match(alert.get('notify').textContent,/reserved this subject/i);a.match(alert.tile('Biology'),/disabled/);
+});
+const upload=(doc,name)=>Object.assign(doc,{name,text:'',canDelete:true});
+test('same filename on two projects: cancel or delete just the Physics review, leaving History intact',async()=>{
+ const projects=structuredClone([physics,history]);
+ for(const p of projects){
+  p.owner='mentor';p.files=files(4);
+  upload(p.files[3],'Review "A" <copy>.docx');
+ }
+ const savedHistory=structuredClone(projects[1]);
+ const w=await setup('mentor',projects);
+ const id=physics.id;
+ a.doesNotMatch(w.ui(),/Delete proposal|Start over/);
+ a.match(w.ui(),/data-delete-upload="3"/);
+ await w.click({pane:'files'});
+ const panel=w.get('more').innerHTML;
+ a.match(panel,/<details\s*><summary>Manage proposal<\/summary>/);
+ a.equal((panel.match(/Delete proposal/g)||[]).length,1);
+ a.match(panel,/data-delete-upload="3"/);
+ a.doesNotMatch(panel,/data-delete-upload="[012]"/);
+ await w.click({project:history.id,deleteUpload:'3'});
+ await w.click({project:id,deleteUpload:'2'});
+ a.ok(!w.dialog.open);
+ const target={project:id,deleteUpload:'3'};
+ await w.click(target);
+ a.ok(w.dialog.open);
+ a.match(w.dialog.innerHTML,/Physics · Review 1/);
+ a.match(w.dialog.innerHTML,/Review &quot;A&quot; &lt;copy&gt;.docx/);
+ a.doesNotMatch(w.dialog.innerHTML,/History|<copy>/);
+ await w.answer(false);
+ await w.answer(true);
+ a.equal(w.events.length,0);
+ a.equal(w.dialog.open,false);
+ await w.click(target);await w.answer(true);
+ await w.answer(true);
+ a.deepEqual(w.events,[{action:'deleteUpload',id,n:4,rev:0,index:3}]);
+ a.deepEqual(projects[1],savedHistory);
+ a.equal(projects[0].files.length,3);
+ a.equal(projects[0].weeks,1);
+ a.match(w.ui(),/data-pane="task" aria-pressed="true"/);
+ a.match(w.ui(),/Submit first review/);
+});
+
+test('admin can withdraw own earlier upload without leaving a download, filename or attachment in prompts',async()=>{
+ const p=structuredClone({...history,files:files(4)});
+ upload(p.files[2],'original-secret.docx');
+ const w=await setup('admin',[p]);
+ await w.click({pane:'files'});
+ a.equal((w.get('more').innerHTML.match(/Manage proposal/g)||[]).length,1);
+ await w.click({project:p.id,deleteUpload:'2'});
+ a.match(w.dialog.innerHTML,/File withdrawn/);
+ await w.answer(true);
+ a.equal(p.files.length,4);
+ a.deepEqual(w.events,[{action:'deleteUpload',id:p.id,n:4,rev:1,index:2}]);
+ await w.click({pane:'files'});
+ a.match(w.get('more').innerHTML,/File withdrawn/);
+ a.doesNotMatch(w.get('more').innerHTML,/original-secret|data-delete-upload="2"|data-download="2"/);
+ await w.click({download:'2'});
+ a.equal(w.downloads.length,0);
+ await w.click({pane:'task'});
+ a.doesNotMatch(w.ui(),/original-secret|data-delete-upload="2"|data-download="2"/);
+});
+
+test('withdrawing the latest draft reopens its stage and labels feedback on the withdrawn copy',async()=>{
+ const p=structuredClone({...history,files:files(3),feedback:[{id:'feedback',draft:2,by:'Peer',body:'Review only',at:history.created}]});
+ upload(p.files[2],'DraftOne.docx');
+ const w=await setup('admin',[p]);
+ await w.click({project:p.id,deleteUpload:'2'});
+ await w.answer(true);
+ a.equal(p.files.length,2);
+ a.equal(p.feedback.length,1);
+ await w.click({pane:'task'});
+ a.match(w.ui(),/Send draft 1 for review/);
+ a.match(w.ui(),/Draft 1 \(withdrawn copy\)/);
+});
+
+test('reviewers can remove only their own attachments, including after the review has closed',async()=>{
+ const review={...slot(history),rev:1,status:'approved',topic:history.topic,draft:null,withdrawnDraft:true,
+  sent:[{id:'note1',draft:2,withdrawnDraft:true,name:'markup.pdf',canDelete:true,body:'Keep this comment',at:history.created}]};
+ const myAttachments=[
+  {id:'note1',project:history.id,title:'History',chapter:review.chapter,draft:2,name:'markup.pdf',at:history.created,hasBody:true},
+  {id:'note2',project:physics.id,title:'Physics',chapter:'Matter',draft:4,name:'markup.pdf',at:history.created,hasBody:false}];
+ const w=await setup('peer',[],{reviews:[review],myAttachments});
+ await w.click({browse:''});
+ a.match(w.ui(),/My review uploads \(2\)/);
+ a.match(w.ui(),/The draft was withdrawn/);
+ a.doesNotMatch(w.ui(),/data-peer="draft"/);
+ await w.click({project:physics.id,deleteNote:'note1'});
+ a.ok(!w.dialog.open);
+ await w.click({project:physics.id,deleteNote:'note2'});
+ a.match(w.dialog.innerHTML,/Physics · Peer feedback on Draft 2/);
+ a.match(w.dialog.innerHTML,/markup.pdf/);
+ await w.answer(true);
+ a.match(w.ui(),/My review uploads \(1\)/);
+ await w.click({project:history.id,deleteNote:'note1'});
+ a.match(w.dialog.innerHTML,/written feedback will stay/);
+ await w.answer(true);
+ a.deepEqual(w.events,[{action:'deleteUpload',id:physics.id,note:'note2'},{action:'deleteUpload',id:history.id,note:'note1'}]);
+ a.doesNotMatch(w.ui(),/data-delete-note|markup.pdf/);
+ a.match(w.ui(),/Keep this comment/);
+});
+
+test('book buttons and compact picker isolate drafts and reset to Current task without exposing management',async()=>{
+ const projects=structuredClone([history,{...physics,owner:'mentor',files:files(3),topic:'Force & <motion>'}]);
+ const w=await setup('mentor',projects);
+ const side=()=>w.get('library').innerHTML;
+ const active=(id,pane)=>{
+  a.equal(w.get('space').dataset.layout,'book');
+  a.equal(w.get('library').hidden,false);
+  a.ok(side().includes('data-book="'+id+'" aria-pressed="true"'));
+  a.ok(side().includes('value="'+id+'" selected'));
+  a.ok(w.ui().includes('data-pane="'+pane+'" aria-pressed="true"'));
+  a.equal(w.get('more').hidden,pane!=='files');
+  a.equal(w.get('year').hidden,pane!=='schedule');
+  a.doesNotMatch(w.ui(),/Delete proposal|Start over/);
+ };
+ active(history.id,'task');
+ a.match(side(),/Force &amp; &lt;motion&gt;/);
+ a.doesNotMatch(side(),/<motion>/);
+ await w.click({pane:'files'});
+ active(history.id,'files');
+ a.match(w.get('more').innerHTML,/doc-0.txt/);
+ a.doesNotMatch(w.ui(),/dtk-send|Mentor deadlines/);
+ await w.click({withdraw:''});
+ a.match(w.get('more').innerHTML,/Delete this proposal/);
+ await w.click({pane:'schedule'});
+ active(history.id,'schedule');
+ a.equal(w.get('more').innerHTML,'');
+ a.match(w.ui(),/Student dates/);a.match(w.ui(),/Mentor deadlines/);
+ a.match(w.get('key').innerHTML,/History/);
+ await w.click({book:physics.id});
+ active(physics.id,'task');
+ await w.click({ownerConfirm:''}); // Previous book's pending destructive action was dismissed.
+ a.equal(w.events.length,0);
+ a.match(w.ui(),/Force &amp; &lt;motion&gt;/);
+ w.fill('response','This answer belongs to Physics');
+ await w.click({pane:'schedule'});
+ await w.pick(history.id);
+ active(history.id,'task');
+ a.doesNotMatch(w.ui(),/belongs to Physics/);
+ await w.pick(physics.id);
+ active(physics.id,'task');
+ a.match(w.ui(),/This answer belongs to Physics/);
+ await w.click({browse:''});
+ a.equal(w.get('library').hidden,true);a.equal(w.get('space').dataset.layout,'single');
+ await w.click({role:'mentor'});
+ active(physics.id,'task');
+ a.equal(w.events.length,0);
+});
+
+test('mentor file submission requires confirmation for the selected subject, chapter and filename',async()=>{
+ const projects=structuredClone([{...physics,owner:'mentor',files:files(3)},history]);
+ const w=await setup('mentor',projects);
+ const form={id:physics.id,index:'3'};
+ const file=new File(['mock review'],'Notes <review> & 1.pdf');
+ await w.click({mode:''});
+ w.attach(new File(['wrong type'],'notes.exe'));
+ await w.submit('send',form);
+ a.match(w.get('file-error').textContent,/supported document/);
+ a.ok(!w.dialog.open);
+ w.attach(file);
+ await w.submit('send',{...form,id:history.id});
+ a.ok(!w.dialog.open);
+ await w.submit('send',form);
+ a.equal(w.dialog.open,true);
+ a.equal(w.events.length,0);
+ a.match(w.dialog.innerHTML,/Upload to Physics/);
+ a.match(w.dialog.innerHTML,/Matter/);
+ a.match(w.dialog.innerHTML,/Notes &lt;review&gt; &amp; 1.pdf/);
+ a.doesNotMatch(w.dialog.innerHTML,/History|<review>|data-confirm-file/);
+ await w.answer(false);await w.answer(true);
+ a.equal(w.events.length,0);
+ await w.click({book:history.id});
+ a.doesNotMatch(w.ui(),/Notes &lt;review&gt;/);
+ await w.click({book:physics.id});
+ a.match(w.ui(),/Notes &lt;review&gt;/);
+ w.get('upload').files=[]; // Re-rendered native file fields are empty.
+ await w.submit('send',form);
+ await w.answer(true);await w.answer(true);
+ a.deepEqual(w.events,[{action:'submit',id:physics.id,n:3,rev:0,text:'',changes:false,file}]);
+ a.equal(projects[1].files.length,1);
+ a.match(w.ui(),/Your latest upload/);
+ a.match(w.ui(),/data-delete-upload="3"/);
+});
+
+test('peer upload confirmation names the destination, cancels safely and submits once to its own draft',async()=>{
+ const reviews=[history,physics].map(p=>({...slot(p),rev:p.rev,status:'approved',topic:p.topic,draft:2,sent:[]}));
+ const w=await setup('peer',[],{reviews});
+ await w.click({browse:''});
+ const file=new File(['mock annotation'],'review.pdf');
+ await w.sendReview(history.id,'Annotated',file);
+ a.equal(w.dialog.open,true);
+ a.equal(w.events.length,0);
+ a.match(w.dialog.innerHTML,/Upload to History/);
+ a.ok(w.dialog.innerHTML.includes(reviews[0].chapter));
+ a.match(w.dialog.innerHTML,/review.pdf/);
+ await w.answer(false);
+ await w.sendReview(physics.id,'Written comment only');
+ a.equal(w.dialog.open,false);
+ a.equal(w.events.length,1);
+ a.equal(w.events[0].id,physics.id);
+ a.equal(w.events[0].file,undefined);
+ await w.sendReview(history.id,'Annotated',file);
+ await w.answer(true);await w.answer(true);
+ a.equal(w.events.length,2);
+ a.deepEqual(w.events[1],{action:'peerFeedback',id:history.id,draft:2,rev:history.rev,text:'Annotated',file});
+ a.match(w.ui(),/Feedback|feedback/);
 });

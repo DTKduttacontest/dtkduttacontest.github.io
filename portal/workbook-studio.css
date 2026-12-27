@@ -1,17 +1,14 @@
 #dtk-class-eight{
-  color-scheme:light dark;
-  --paper:light-dark(#f4f6fa,#171b24);--sheet:light-dark(#ffffff,#212734);
-  --ink:light-dark(#272f43,#f1f3f9);--title:light-dark(#343e68,#e3e6fa);
-  --muted:light-dark(#5b687b,#b2bfd2);--line:light-dark(#dbe1ea,#3b465c);
-  --brand:light-dark(#2e3141,#24293b);--cream:light-dark(#fff,#f4f6ff);
-  --gold:light-dark(#f1c467,#ffd789);--sea:light-dark(#136d68,#8dd8cd);
-  --sea-soft:light-dark(#e7f5f1,#183c3e);--sea-mark:light-dark(#338b82,#55afa5);
-  --indigo:light-dark(#475990,#5269a4);--lav:light-dark(#edf0fa,#303a57);
+  color-scheme:light;
+  --paper:#f7f8f6;--sheet:#fff;--ink:#1d3242;--title:#172e40;
+  --muted:#546572;--line:#dae2df;--brand:#1c3543;--cream:#fff;
+  --gold:#e8b455;--sea:#13655b;--sea-soft:#eaf5f1;--sea-mark:#268477;
+  --indigo:var(--sea);--lav:#f0f5f5;
   --break:light-dark(#e6bf72,#d7ad60);--exam:light-dark(#9a92c5,#b4abdf);
   --booked:light-dark(#b66459,#e18f7d);--book-text:light-dark(#954c42,#ffbaa9);
   --shadow:light-dark(rgba(38,52,82,.045),rgba(0,0,0,.1));
   background:var(--paper);color:var(--ink);font:14px/1.48 "Source Sans Pro",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
-  border-radius:14px;overflow:clip;container-type:inline-size;isolation:isolate;
+  container-type:inline-size;isolation:isolate;
 }
 #dtk-class-eight *{box-sizing:border-box}
 #dtk-class-eight :is(h1,h2,h3,p,ol,ul,fieldset,legend,form){margin:0;padding:0;border:0}
@@ -19,7 +16,7 @@
 #dtk-class-eight :is(button,input,select,textarea){font:inherit;color:inherit;min-width:0}
 #dtk-class-eight button{cursor:pointer;background:transparent;border:0;border-radius:8px;padding:0;text-align:left;appearance:none}
 #dtk-class-eight button:disabled{cursor:default}
-#dtk-class-eight .dtk-shell{max-width:1120px;margin:auto;padding:22px 3.5% 15px}
+#dtk-class-eight .dtk-shell{margin:auto;padding:0 0 20px}
 #dtk-class-eight .dtk-title,#dtk-class-eight .dtk-between{display:flex;align-items:center;gap:8px 14px;justify-content:space-between;flex-wrap:wrap}
 #dtk-class-eight h1,#dtk-class-eight h2{color:var(--title);font-family:Georgia,"Times New Roman",serif;line-height:1.16;letter-spacing:-.02em;font-weight:700}
 #dtk-class-eight h1{font-size:clamp(25px,4.2cqw,37px);letter-spacing:-.037em}
@@ -206,7 +203,7 @@
   #dtk-class-eight .dtk-title{gap:3px 10px}
   #dtk-class-eight .dtk-title>span{font-size:12px}
   #dtk-class-eight .dtk-sheet{padding:14px}
-  #dtk-class-eight .dtk-shell{padding:16px 10px 12px}
+  #dtk-class-eight .dtk-shell{padding:0 0 12px}
   #dtk-class-eight .dtk-slot{font-size:13px;min-height:52px}
   #dtk-class-eight .dtk-subjects{gap:7px;margin-top:13px}
   #dtk-class-eight .dtk-tile{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px;padding:10px;min-height:98px}
@@ -231,15 +228,7 @@
   #dtk-class-eight .dtk-sheet{padding:12px}
   #dtk-class-eight .dtk-tile{padding:9px 7px}
 }
-#dtk-class-eight {width:100%;max-width:1120px;margin-inline:auto}
-#dtk-class-eight .dtk-toolbar {display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
-#dtk-class-eight .dtk-toolbar .dtk-link {color:var(--title)}
-#dtk-class-eight .dtk-mode {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-#dtk-class-eight .dtk-mode button {padding:7px 12px;font-size:14px;color:var(--muted)}
-#dtk-class-eight .dtk-mode button[aria-pressed=true] {background:var(--lav);color:var(--title);font-weight:700;box-shadow:inset 0 0 0 1px var(--indigo)}
-#dtk-class-eight .dtk-title h1 {flex:1 1 300px}
-#dtk-class-eight .dtk-title .dtk-primary {background:var(--sea);color:var(--sheet);display:inline-flex;gap:8px;align-items:center;justify-content:center;font-size:15px;font-weight:660}
-#dtk-class-eight .dtk-title .dtk-primary>span {font-size:21px;font-weight:400;line-height:1}
+#dtk-class-eight {width:100%;max-width:1200px;margin-inline:auto}
 #dtk-class-eight .dtk-plans label {min-width:0}
 #dtk-class-eight .dtk-switch select {flex:1 1 55%;width:auto;min-width:0;padding:7px 12px}
 #dtk-class-eight .dtk-confirm strong {overflow-wrap:anywhere}
@@ -256,13 +245,7 @@
 #dtk-class-eight .dtk-plans input {padding:0}
 #dtk-class-eight .dtk-send .dtk-link {padding:4px 0}
 #dtk-class-eight .dtk-title {gap:10px 14px}
-@container (max-width:620px) {
- #dtk-class-eight .dtk-title .dtk-primary {width:100%}
- #dtk-class-eight .dtk-mode {order:3;width:100%}
- #dtk-class-eight .dtk-mode button {flex-grow:1;text-align:center}
- #dtk-class-eight .dtk-toolbar {gap:5px 12px}
- #dtk-class-eight .dtk-switch select {font-size:16px}
-}
+
 @media (pointer:coarse) {#dtk-class-eight :is(.dtk-mode button,.dtk-file button,.dtk-toolbar button){min-height:44px}}
 #dtk-class-eight #dtk-breadcrumb {font-weight:600;color:var(--muted);font-size:13px}
 #dtk-class-eight .dtk-note {font-size:12px;color:var(--muted);line-height:1.55}
@@ -319,3 +302,127 @@
 #dtk-class-eight .dtk-confirm{margin-bottom:14px}
 #dtk-class-eight .dtk-meta+.dtk-control{padding-top:2px}
 #dtk-class-eight #dtk-restart{width:17px;height:17px;accent-color:var(--sea)}
+/* Keep individual uploads separate from proposal management. */
+#dtk-class-eight .dtk-file bdi,#dtk-class-eight .dtk-upload-row bdi{overflow-wrap:anywhere}
+#dtk-class-eight .dtk-file .dtk-control{gap:4px 14px}
+#dtk-class-eight .dtk-link.dtk-delete-file{font-size:13px;font-weight:500;color:var(--muted);text-decoration:none}
+#dtk-class-eight .dtk-link.dtk-delete-file:is(:hover,:focus-visible){color:var(--book-text);text-decoration:underline}
+#dtk-class-eight .dtk-file.dtk-withdrawn{color:var(--muted);background:var(--paper)}
+#dtk-class-eight .dtk-review-uploads{margin:0 0 16px}
+#dtk-class-eight .dtk-upload-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 14px;border-top:1px solid var(--line);padding:10px 0;font-size:13px}
+#dtk-class-eight .dtk-upload-row>div{flex:1 1 230px;min-width:0;overflow-wrap:anywhere}
+#dtk-class-eight .dtk-upload-row small{display:block;color:var(--muted);font-size:12px}
+#dtk-file-dialog{width:min(420px,calc(100% - 30px));max-height:90dvh;padding:22px;border-radius:14px;border:1px solid var(--line);background:var(--sheet);color:var(--ink);box-shadow:0 10px 40px #0002;overflow-wrap:anywhere}
+#dtk-file-dialog::backdrop{background:#14192573}
+#dtk-file-dialog #dtk-file-description p{margin-top:12px}
+#dtk-file-dialog .dtk-upload-name{padding:8px 12px;border-radius:6px;background:var(--paper);font-weight:600}
+#dtk-file-dialog .dtk-control{margin-top:18px;justify-content:flex-end}
+#dtk-class-eight #dtk-file-dialog .dtk-confirm-file{background:var(--book-text);color:var(--sheet);padding:9px 14px;font-weight:650;min-height:42px}
+
+/* The top navigation changes workspaces. The tabs stay with their workbook. */
+#dtk-class-eight .dtk-title h1{flex:1 1 auto}
+#dtk-class-eight #dtk-new{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:9px 15px;font-size:14px}
+#dtk-class-eight #dtk-new span{font-size:20px;font-weight:400;line-height:1}
+#dtk-class-eight .dtk-toolbar{display:flex;align-items:center;gap:12px;margin:14px 0 22px;border-bottom:1px solid var(--line)}
+#dtk-class-eight .dtk-mode,#dtk-class-eight .dtk-book-nav{display:flex;align-items:stretch;gap:clamp(12px,2.7cqw,28px)}
+#dtk-class-eight :is(.dtk-mode,.dtk-book-nav) button{
+  min-height:46px;position:relative;border-radius:0;padding:8px 1px;
+  font-weight:600;color:var(--muted);line-height:1.3;text-align:center
+}
+#dtk-class-eight :is(.dtk-mode,.dtk-book-nav) button:is(:hover,[aria-pressed=true]){color:var(--sea)}
+#dtk-class-eight :is(.dtk-mode,.dtk-book-nav) button[aria-pressed=true]::after{
+  content:"";position:absolute;inset:auto 0 -1px;height:3px;background:currentColor;border-radius:2px
+}
+#dtk-class-eight #dtk-refresh{flex:0 0 40px;display:grid;place-items:center;min-height:40px;color:var(--muted)}
+#dtk-class-eight #dtk-refresh:hover{color:var(--sea);background:var(--sea-soft)}
+#dtk-class-eight #dtk-step:empty{display:none}
+#dtk-class-eight #dtk-mailstatus{margin-bottom:14px}
+#dtk-class-eight #dtk-space[data-layout=book]{
+  display:grid;grid-template-columns:clamp(220px,25%,290px) minmax(0,1fr);
+  gap:clamp(18px,2.6cqw,32px);align-items:start
+}
+#dtk-class-eight :is(#dtk-library,#dtk-content,#dtk-main){min-width:0;overflow-wrap:anywhere}
+#dtk-class-eight .dtk-book-list{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+#dtk-class-eight .dtk-book-list button{
+  display:grid;gap:5px;padding:15px 16px;width:100%;line-height:1.35;
+  border:1px solid transparent;border-radius:10px;overflow-wrap:anywhere
+}
+#dtk-class-eight .dtk-book-list button:hover{background:var(--sheet)}
+#dtk-class-eight .dtk-book-list button[aria-pressed=true]{
+  background:var(--sheet);border-color:var(--line);box-shadow:inset 3px 0 var(--sea),0 2px 4px var(--shadow)
+}
+#dtk-class-eight .dtk-book-list strong,#dtk-class-eight .dtk-course{
+  display:flex;align-items:center;gap:8px;font-size:14px;color:var(--title);font-weight:680;min-width:0
+}
+#dtk-class-eight :is(.dtk-book-list,.dtk-course) i{
+  display:block;flex:0 0 10px;height:10px;background:var(--subject-colour,var(--sea));border-radius:50%
+}
+#dtk-class-eight .dtk-book-list span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#dtk-class-eight .dtk-book-list small{color:var(--muted);font-size:12px;margin-top:3px}
+#dtk-class-eight .dtk-switch{display:none}
+#dtk-class-eight .dtk-sheet{box-shadow:0 3px 9px var(--shadow);padding:clamp(16px,2.5cqw,30px)}
+#dtk-class-eight .dtk-book-head .dtk-owner{margin:0;gap:0 14px}
+#dtk-class-eight .dtk-book-head .dtk-link{text-decoration:none}
+#dtk-class-eight .dtk-book-head .dtk-link:hover{text-decoration:underline}
+#dtk-class-eight .dtk-book-head>h2{font-size:clamp(24px,3.1cqw,32px);margin:8px 0 6px;text-wrap:pretty}
+#dtk-class-eight .dtk-book-head>p{color:var(--muted)}
+#dtk-class-eight .dtk-book-nav{border-bottom:1px solid var(--line);margin-top:14px}
+#dtk-class-eight .dtk-task{padding:clamp(16px,2cqw,24px) 0 0}
+#dtk-class-eight .dtk-task .dtk-state{flex-wrap:wrap;row-gap:5px}
+#dtk-class-eight .dtk-deadline{margin-left:auto}
+#dtk-class-eight :is(.dtk-task,.dtk-timeline)>h2{font:670 clamp(18px,2.1cqw,21px)/1.32 system-ui,sans-serif;letter-spacing:-.02em}
+#dtk-class-eight .dtk-copy{font-size:15px;line-height:1.55;max-width:72ch}
+#dtk-class-eight .dtk-latest{font-size:14px;font-weight:650;margin-top:20px}
+#dtk-class-eight .dtk-file{padding:12px 15px;margin-top:10px}
+#dtk-class-eight .dtk-file small{font-size:13px}
+#dtk-class-eight .dtk-file .dtk-link[data-download]{color:var(--sea);text-decoration:none}
+#dtk-class-eight .dtk-file .dtk-link[data-download]:hover{text-decoration:underline}
+#dtk-class-eight .dtk-team{margin:22px 0 0;padding:12px 0 0;border-top:1px solid var(--line);border-bottom:0}
+#dtk-class-eight .dtk-period{display:flex;gap:5px 18px;flex-wrap:wrap;justify-content:space-between;margin:22px 0;padding:12px 15px;border-radius:8px;background:var(--sea-soft)}
+#dtk-class-eight .dtk-timeline h2{margin:25px 0 12px}
+#dtk-class-eight .dtk-deadlines>div{padding:10px 0}
+#dtk-class-eight .dtk-deadlines .dtk-active-deadline{color:var(--sea)}
+#dtk-class-eight #dtk-main:has(.dtk-book-head:only-child){padding-bottom:0;border-radius:14px 14px 0 0;border-bottom:0;box-shadow:none}
+#dtk-class-eight #dtk-more{
+  background:var(--sheet);padding:6px clamp(16px,2.5cqw,30px) 14px;margin:0;
+  border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px
+}
+#dtk-class-eight #dtk-more>details{padding:6px 0}
+#dtk-class-eight #dtk-more>details:last-child{border-bottom:0}
+#dtk-class-eight #dtk-more>details>summary{padding:9px 0}
+#dtk-class-eight #dtk-more .dtk-panel{padding-inline:0}
+#dtk-class-eight #dtk-more .dtk-file{margin:0 0 8px}
+#dtk-class-eight #dtk-more .dtk-file:first-child{margin-top:4px}
+#dtk-class-eight #dtk-more .dtk-small{margin-top:12px}
+#dtk-class-eight #dtk-more .dtk-control{row-gap:2px}
+@container (max-width:750px){
+  #dtk-class-eight #dtk-space[data-layout=book]{display:block}
+  #dtk-class-eight .dtk-book-list{display:none}
+  #dtk-class-eight .dtk-switch{display:flex;margin-bottom:14px}
+  #dtk-class-eight .dtk-switch select{font-size:16px;min-height:44px;color:var(--ink);text-overflow:ellipsis}
+  #dtk-class-eight .dtk-toolbar{margin:8px 0 15px}
+}
+@container (max-width:530px){
+  #dtk-class-eight #dtk-new{font-size:13px;padding:7px 11px;min-height:44px}
+  #dtk-class-eight .dtk-toolbar{gap:4px;flex-wrap:wrap}
+  #dtk-class-eight .dtk-mode{flex:1 1 0;min-width:0;justify-content:flex-start}
+  #dtk-class-eight :is(.dtk-mode,.dtk-book-nav){gap:clamp(8px,3.4cqw,16px)}
+  #dtk-class-eight :is(.dtk-mode,.dtk-book-nav) button{font-size:13px;min-height:46px}
+  #dtk-class-eight .dtk-loader:not(:empty){order:3;flex:1 0 100%;padding-bottom:5px}
+  #dtk-class-eight .dtk-book-nav{margin-top:8px;justify-content:space-between}
+  #dtk-class-eight .dtk-book-head .dtk-between{row-gap:0}
+  #dtk-class-eight .dtk-task .dtk-deadline{margin-left:0;flex:1 0 100%}
+  #dtk-class-eight .dtk-file{padding:10px 12px;row-gap:0}
+  #dtk-class-eight .dtk-file .dtk-control{flex:1 0 100%;justify-content:space-between}
+  #dtk-class-eight .dtk-file button{min-height:44px}
+  #dtk-class-eight .dtk-copy{font-size:14px}
+  #dtk-class-eight #dtk-file-dialog .dtk-control{gap:8px}
+  #dtk-class-eight #dtk-file-dialog .dtk-control button{flex-grow:1}
+  #dtk-class-eight #dtk-days ul{display:block}
+}
+@container (max-width:425px){
+  #dtk-class-eight #dtk-new{width:100%}
+  #dtk-class-eight .dtk-title h1{font-size:27px}
+  #dtk-class-eight .dtk-switch{font-size:0;gap:0}
+  #dtk-class-eight .dtk-switch select{width:100%}
+}

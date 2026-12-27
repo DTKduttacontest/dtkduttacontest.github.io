@@ -1,4 +1,5 @@
 import { PORTAL_CONFIG } from "./portal-config.js";
+import { hasPdf, mountUploadControls } from "./upload-controls.js";
 
 const SCHOOLS = [
   "St. Joseph's Bhagalpur",
@@ -34,6 +35,7 @@ const state = {
   user: null,
   profile: null,
   templates: [],
+  myVersions: [],
   submissions: [],
   comments: [],
   openSubject: null,
@@ -459,7 +461,7 @@ function loadStudioStyles() {
     studioStyles = new Promise((resolve, reject) => {
       const sheet = document.createElement("link");
       sheet.rel = "stylesheet";
-      sheet.href = new URL("./workbook-studio.css?v=studio-proposals-2", import.meta.url).href;
+      sheet.href = new URL("./workbook-studio.css?v=studio-desk-1", import.meta.url).href;
       sheet.onload = resolve;
       sheet.onerror = () => {
         sheet.remove();
@@ -486,7 +488,7 @@ async function openWorkbookStudio() {
   app.innerHTML = `<div class="portal-shell">
     <div class="portal-dashboard-toolbar" style="flex-direction:row;align-items:center;flex-wrap:wrap;margin:0 0 1rem">
       <button class="portal-back-link" style="margin:0;min-height:44px" id="back-dashboard" type="button">← Back to dashboard</button>
-      <button class="portal-button portal-secondary" id="sign-out" type="button">Sign out</button>
+      <button class="portal-link-button portal-small" style="min-height:44px" id="sign-out" type="button">Sign out</button>
     </div>
     <div id="workbook-studio"><div role="status" class="portal-loading">Opening the workbook studio…</div></div>
   </div>`;
@@ -500,8 +502,8 @@ async function openWorkbookStudio() {
   document.querySelector("#sign-out").addEventListener("click", signOut);
   try {
     const [{ mountStudio }, { studioClient }] = await Promise.all([
-      import("./workbook-studio.js?v=studio-proposals-2"),
-      import("./workbook-client.js?v=studio-proposals-2"),
+      import("./workbook-studio.js?v=studio-desk-1"),
+      import("./workbook-client.js?v=studio-desk-1"),
       loadStudioStyles(),
     ]);
     if (!root.isConnected || state.profile !== profile) return;
@@ -515,18 +517,28 @@ async function openWorkbookStudio() {
   }
 }
 
+function workbookQuery() {
+  const query = supabase.from("workbook_versions").select("*").order("version_number", { ascending: false });
+  return isStaff() ? query.or(`is_current.eq.true,uploaded_by.eq.${state.profile.id}`) : query.eq("is_current", true);
+}
+
+function setWorkbooks(versions) {
+  state.templates = versions.filter(row => row.is_current && hasPdf(row));
+  state.myVersions = isStaff() ? versions.filter(row => row.uploaded_by === state.profile.id) : [];
+}
+
 async function loadDashboard() {
   app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Loading your subjects…</section>`;
   const submissionQuery = supabase.from("submissions").select("*").order("submitted_at", { ascending: false });
   if (!isStaff()) submissionQuery.eq("student_id", state.profile.id);
   const [templatesResult, submissionsResult] = await Promise.all([
-    supabase.from("workbook_versions").select("*").eq("is_current", true).order("uploaded_at", { ascending: false }),
+    workbookQuery(),
     submissionQuery,
   ]);
   if (templatesResult.error || submissionsResult.error) {
     return renderErrorPage(humanError(templatesResult.error?.message || submissionsResult.error?.message || "The portal data could not be loaded."));
   }
-  state.templates = templatesResult.data || [];
+  setWorkbooks(templatesResult.data || []);
   state.submissions = submissionsResult.data || [];
   state.openSubject = null;
   state.selectedSubmission = null;
@@ -545,8 +557,11 @@ function portalHeader() {
     : `${roleLabel} account`;
   return `
     <header class="portal-header">
-      <div><p class="portal-eyebrow">${escapeHtml(roleLabel)} workspace</p><h1>${state.profile.role === "student" ? `Hello, ${escapeHtml(state.profile.display_name.split(" ")[0])}.` : "Workbook portal"}</h1><p class="portal-lede">${state.profile.role === "student" ? "Open a subject to read its workbook, submit a PDF scan, and follow the feedback." : "Review all student submissions, leave feedback, and keep the current workbook library organised."}</p></div>
-      <div class="portal-profile-actions"><div class="portal-profile-chip"><span class="portal-profile-initial">${escapeHtml(initials(state.profile.display_name))}</span><span><strong>${escapeHtml(state.profile.display_name)}</strong><span>${escapeHtml(profileLine)}</span></span></div><button id="sign-out" class="portal-button portal-secondary" type="button">Sign out</button></div>
+      <h1>${state.profile.role === "student" ? `Hello, ${escapeHtml(state.profile.display_name.split(" ")[0])}` : "Workbook portal"}</h1>
+      <div class="portal-profile-actions">
+        <div class="portal-profile-chip"><span class="portal-profile-initial">${escapeHtml(initials(state.profile.display_name))}</span><span><strong>${escapeHtml(state.profile.display_name)}</strong><span>${escapeHtml(profileLine)}</span></span></div>
+        <button id="sign-out" class="portal-link-button portal-small" type="button" style="min-height:44px">Sign out</button>
+      </div>
     </header>`;
 }
 
@@ -556,7 +571,7 @@ function renderDashboard() {
     ? `<div class="portal-notice ${state.dashboardNotice.type === "error" ? "portal-error" : ""}">${escapeHtml(state.dashboardNotice.message)}</div>`
     : "";
   state.dashboardNotice = null;
-  app.innerHTML = `<div class="portal-shell">${portalHeader()}${notice}${student ? studentDashboard() : mentorDashboard()}<p class="portal-footer-note">The portal records the server-side submission time. Student submission PDFs are private to the student and approved mentors.</p></div>`;
+  app.innerHTML = `<div class="portal-shell">${portalHeader()}${notice}${student ? studentDashboard() : mentorDashboard()}<p class="portal-footer-note">Only the student and approved staff can see a submitted PDF.</p></div>`;
   document.querySelector("#sign-out").addEventListener("click", signOut);
   document.querySelectorAll("[data-open-subject]").forEach((button) => button.addEventListener("click", () => openSubject(button.dataset.openSubject)));
   if (!student) {
@@ -567,37 +582,58 @@ function renderDashboard() {
 function studentDashboard() {
   return `
     <section aria-labelledby="subject-list-title">
-      <div class="portal-dashboard-toolbar"><div><h2 id="subject-list-title">My subjects</h2><p class="portal-muted portal-small">Choose a card to open the current workbook and your submission history.</p></div><span class="portal-pill">${plural(state.submissions.length, "submission")}</span></div>
-      <div class="portal-subject-grid">${SUBJECTS.map(studentSubjectCard).join("")}</div>
+      <div class="portal-dashboard-toolbar">
+        <div><h2 id="subject-list-title">My subjects</h2><p class="portal-muted portal-small">Choose a subject to read the workbook, submit your PDF or check feedback.</p></div>
+      </div>
+      <div class="portal-subject-grid">${SUBJECTS.map(subjectCard).join("")}</div>
     </section>`;
 }
 
-function studentSubjectCard(subject) {
-  const template = state.templates.find((item) => item.subject_slug === subject.slug);
-  const submissions = state.submissions.filter((item) => item.subject_slug === subject.slug && item.status !== "uploading");
+function subjectSubmissions(subject) {
+  return state.submissions.filter(row => row.subject_slug === subject.slug && row.status !== "uploading");
+}
+
+function subjectCard(subject) {
+  const template = state.templates.find(row => row.subject_slug === subject.slug);
+  const submissions = subjectSubmissions(subject);
+  const active = submissions.filter(hasPdf);
   const latest = submissions[0];
-  const status = template ? "Workbook available" : "Workbook not uploaded yet";
-  const description = latest ? `Latest submission: ${formatDate(latest.submitted_at)}` : "No completed PDF submitted yet.";
-  return `<button type="button" class="portal-subject-card" data-open-subject="${subject.slug}" style="--portal-subject:${subject.color};--portal-subject-pale:${subject.pale};"><span class="portal-subject-icon" aria-hidden="true">${subject.mark}</span><h3>${subject.label}</h3><p>${escapeHtml(description)}</p><div class="portal-card-meta"><strong>${status}</strong><br>${plural(submissions.length, "saved submission")}</div></button>`;
+  const status = template ? "Workbook available" : "No workbook yet";
+  const studentInfo = latest ? (hasPdf(latest) ? `${latest.status === "reviewed" ? "Reviewed" : latest.status === "needs_revision" ? "Needs revision" : "Submitted"} · ${formatDate(latest.submitted_at)}` : "View past feedback") : "";
+  const staffInfo = active.length ? plural(active.length, "student PDF") : submissions.length ? "View past feedback" : "";
+  const detail = isStaff() ? staffInfo : studentInfo;
+  return `<button type="button" class="portal-subject-card" data-open-subject="${subject.slug}" style="--portal-subject:${subject.color};--portal-subject-pale:${subject.pale};">
+    <span class="portal-subject-icon" aria-hidden="true">${subject.mark}</span>
+    <h3>${subject.label}</h3>
+    <div class="portal-card-meta">${status}${detail ? `<br><strong>${detail}</strong>` : ""}</div>
+  </button>`;
 }
 
 function mentorDashboard() {
-  const current = state.submissions.filter((submission) => submission.status !== "uploading");
-  const reviewed = current.filter((submission) => submission.status === "reviewed").length;
-  const currentTemplates = state.templates.length;
+  const current = state.submissions.filter(row => row.status !== "uploading" && hasPdf(row));
+  const reviewed = current.filter(row => row.status === "reviewed").length;
   return `
-    ${canDesignWorkbooks() ? `<section class="portal-panel portal-dashboard-toolbar" aria-labelledby="portal-studio-title" style="flex-wrap:wrap">
+    ${canDesignWorkbooks() ? `<section class="portal-panel portal-dashboard-toolbar portal-studio-entry" aria-labelledby="portal-studio-title">
       <div>
         <h2 id="portal-studio-title">Class 8 workbook studio</h2>
-        <p class="portal-muted portal-small" style="margin:0">Propose a workbook, complete your questionnaire or review a draft.</p>
+        <p class="portal-muted portal-small">Propose a workbook, answer your questionnaire or review a draft.</p>
       </div>
       <a class="portal-button" href="?workbook=studio">Open workbook studio <span aria-hidden="true">→</span></a>
     </section>` : ""}
-    <section class="portal-admin-grid" aria-label="Portal totals">
-      <article class="portal-metric"><strong>${current.length}</strong><span>student submissions</span></article>
-      <article class="portal-metric"><strong>${reviewed}</strong><span>marked reviewed</span></article>
-      <article class="portal-metric"><strong>${currentTemplates}/8</strong><span>current workbooks uploaded</span></article>
+    <section aria-labelledby="subject-list-title">
+      <div class="portal-dashboard-toolbar">
+        <div><h2 id="subject-list-title">Workbooks and student submissions</h2>
+        <p class="portal-muted portal-small">${plural(state.templates.length, "workbook")} available · ${plural(current.length, "student PDF")} · ${reviewed} reviewed</p></div>
+      </div>
+      <div class="portal-subject-grid">${SUBJECTS.map(subjectCard).join("")}</div>
     </section>
+    ${state.profile.role === "admin" ? `<details class="portal-admin-tools">
+      <summary>Administration</summary>
+      <div class="portal-button-row">
+        <button class="portal-button portal-secondary" type="button" data-mentor-action="approvals">Mentor approvals</button>
+        <button class="portal-button portal-secondary" type="button" data-mentor-action="drive-setup">Connect Google Drive folders</button>
+      </div>
+    </details>` : ""}
     ${state.profile.role === "mentor" && state.profile.approved_at ? `
     <section aria-labelledby="portal-flower-heading" class="portal-flowers">
       <svg viewBox="0 0 128 94" width="124" height="92" aria-hidden="true" focusable="false">
@@ -624,30 +660,20 @@ function mentorDashboard() {
         <use href="#portal-bloom" transform="translate(93 29) rotate(17) scale(1.1)" fill="#ffdd50" stroke="#935514"/>
       </svg>
       <div>
-        <p class="portal-eyebrow">Tree of Inquiry</p>
-        <h2 id="portal-flower-heading">Flower reviews</h2>
-        <p>Pink flowers await review. Accept a question to turn it yellow and show your name to students. Comments stay with approved mentors unless you choose to share them publicly. Rejection comments always stay private. Use “My comments” to edit yours.</p>
+        <h2 id="portal-flower-heading">Tree of Inquiry</h2>
+        <p>Review questions on the pink flowers. Students see your name when you approve a question.</p>
+        <details><summary>Who can see my comments?</summary><p>Approved mentors can read your comments. You can make approval comments public or edit them under My comments. Rejection comments always stay private.</p></details>
       </div>
-      <a class="portal-button" href="../tree-of-inquiry/?review=1&amp;v=9e83dd8">Review flowers <span aria-hidden="true">→</span></a>
-    </section>` : ""}
-    <section aria-labelledby="subject-list-title" style="margin-top: 2rem;">
-      <div class="portal-dashboard-toolbar"><div><h2 id="subject-list-title">Subject workspaces</h2><p class="portal-muted portal-small">Open a subject to upload its current workbook or review every student submission.</p></div>${state.profile.role === "admin" ? `<div class="portal-dashboard-controls"><button class="portal-button portal-secondary" type="button" data-mentor-action="drive-setup">Connect Google Drive folders</button><button class="portal-button portal-secondary" type="button" data-mentor-action="approvals">Mentor approvals</button></div>` : ""}</div>
-      <div class="portal-subject-grid">${SUBJECTS.map(mentorSubjectCard).join("")}</div>
-    </section>`;
-}
-
-function mentorSubjectCard(subject) {
-  const template = state.templates.find((item) => item.subject_slug === subject.slug);
-  const submissions = state.submissions.filter((item) => item.subject_slug === subject.slug && item.status !== "uploading");
-  return `<button type="button" class="portal-subject-card" data-open-subject="${subject.slug}" style="--portal-subject:${subject.color};--portal-subject-pale:${subject.pale};"><span class="portal-subject-icon" aria-hidden="true">${subject.mark}</span><h3>${subject.label}</h3><p>${template ? `Current workbook uploaded ${formatDate(template.uploaded_at)}.` : "No workbook PDF is currently available to students."}</p><div class="portal-card-meta"><strong>${plural(submissions.length, "student submission")}</strong><br>${template ? `Version ${template.version_number}` : "Workbook library empty"}</div></button>`;
+      <a class="portal-link-button" href="../tree-of-inquiry/?review=1&amp;v=9e83dd8">Review flowers <span aria-hidden="true">→</span></a>
+    </section>` : ""}`;
 }
 
 async function openSubject(slug) {
   const subject = subjectBySlug(slug);
   if (!subject) return;
   state.openSubject = subject;
-  const subjectSubmissions = state.submissions.filter((submission) => submission.subject_slug === slug && submission.status !== "uploading");
-  state.selectedSubmission = subjectSubmissions[0] || null;
+  const records = subjectSubmissions(subject);
+  state.selectedSubmission = records.find(hasPdf) || records[0] || null;
   if (state.selectedSubmission) await loadComments(state.selectedSubmission.id);
   else state.comments = [];
   renderSubject();
@@ -655,70 +681,131 @@ async function openSubject(slug) {
 
 function renderSubject() {
   const subject = state.openSubject;
-  const template = state.templates.find((item) => item.subject_slug === subject.slug);
-  const isStudent = state.profile.role === "student";
+  const template = state.templates.find(row => row.subject_slug === subject.slug);
+  const student = state.profile.role === "student";
+  const files = document.querySelector("#my-pdfs") && app.querySelector('input[type="file"]')?.files;
   app.innerHTML = `
     <div class="portal-shell" style="--portal-subject:${subject.color};--portal-subject-pale:${subject.pale};">
-      <button class="portal-back-link" id="back-dashboard" type="button">← Back to all subjects</button>
-      <section class="portal-subject-heading"><p class="portal-eyebrow">${isStudent ? "Student subject workspace" : "Mentor subject workspace"}</p><h1>${escapeHtml(subject.label)}</h1></section>
-      <div class="portal-subject-page" style="margin-top: 1.1rem;">
+      <button class="portal-back-link" id="back-dashboard" type="button">← All subjects</button>
+      <section class="portal-subject-heading"><h1>${escapeHtml(subject.label)}</h1></section>
+      <article class="portal-panel portal-current-workbook">
+        <div>
+          <h2>${template ? "Current workbook" : "No workbook yet"}</h2>
+          <p class="portal-muted portal-small" style="overflow-wrap:anywhere">${template
+            ? `${escapeHtml(template.original_filename || "Workbook.pdf")} · Version ${template.version_number} · ${formatDate(template.uploaded_at)}`
+            : student ? "You can submit your work once a mentor uploads the workbook." : "Upload a PDF below to share it with students."}</p>
+        </div>
+        ${template ? `<button class="portal-button" data-open-workbook="${template.id}" type="button">Open workbook</button>` : ""}
+      </article>
+      <div class="portal-subject-page" style="margin-top:1rem">
         <section>
-          <article class="portal-panel"><h2>Current workbook</h2><p class="portal-muted portal-small">${template ? `Version ${template.version_number}, uploaded ${formatDate(template.uploaded_at)}.` : "A mentor has not uploaded a workbook for this subject yet."}</p>${workbookViewer(template)}${template ? `<div class="portal-button-row"><button class="portal-button portal-secondary" data-open-workbook="${template.id}" type="button">Open workbook in reader</button></div>` : ""}</article>
-          ${isStudent ? studentSubmissionHistory(subject) : mentorSubmissionTable(subject)}
+          ${student ? (template ? studentSubmissionPanel() : "") : mentorSubjectPanel(template)}
+          ${submissionList(subject, student)}
         </section>
-        <aside>${isStudent ? studentSubmissionPanel(subject, template) : mentorSubjectPanel(subject, template)}</aside>
+        <aside>${feedbackPanel(student)}</aside>
       </div>
     </div>`;
   document.querySelector("#back-dashboard").addEventListener("click", loadDashboard);
-  document.querySelectorAll("[data-open-workbook]").forEach((button) => button.addEventListener("click", () => openDrivePdf("workbook", button.dataset.openWorkbook)));
-  document.querySelectorAll("[data-open-submission]").forEach((button) => button.addEventListener("click", async () => {
-    const submission = state.submissions.find((item) => item.id === button.dataset.openSubmission);
-    if (!submission) return;
-    state.selectedSubmission = submission;
-    await loadComments(submission.id);
-    renderSubject();
+  document.querySelectorAll("[data-open-workbook]").forEach(button => button.addEventListener("click", () => openDrivePdf("workbook", button.dataset.openWorkbook)));
+  let selection = 0;
+  document.querySelectorAll("[data-open-submission]").forEach(button => button.addEventListener("click", async () => {
+    const submission = subjectSubmissions(subject).find(item => item.id === button.dataset.openSubmission);
+    if (!submission || app.querySelector("button[type=submit]:disabled")) return;
+    const ticket = ++selection;
+    if (state.selectedSubmission !== submission) {
+      // Switch the active conversation and the form together, after its comments arrive.
+      const comments = await readComments(submission.id);
+      if (!button.isConnected || ticket !== selection || app.querySelector("button[type=submit]:disabled")) return;
+      state.selectedSubmission.draftComment = document.querySelector("#comment-body").value;
+      state.selectedSubmission = submission;
+      state.comments = comments;
+      renderSubject();
+      document.querySelector("#comment-body").value = submission.draftComment || "";
+    }
+    document.querySelector("#feedback-title").focus();
   }));
-  document.querySelectorAll("[data-view-submission]").forEach((button) => button.addEventListener("click", () => openDrivePdf("submission", button.dataset.viewSubmission)));
-  document.querySelectorAll("[data-review-submission]").forEach((button) => button.addEventListener("click", async () => {
-    const submission = state.submissions.find((item) => item.id === button.dataset.reviewSubmission);
-    if (!submission) return;
-    state.selectedSubmission = submission;
-    await loadComments(submission.id);
-    renderSubject();
-  }));
-  bindSubjectActions(subject, template);
+  document.querySelectorAll("[data-view-submission]").forEach(button => button.addEventListener("click", () => openDrivePdf("submission", button.dataset.viewSubmission)));
+  bindSubjectActions(subject);
+  bindUploadControls(subject, student);
+  const input = app.querySelector('input[type="file"]');
+  if (files?.length && input) {
+    input.files = files;
+    input.dispatchEvent(new Event("change"));
+    if (!student) document.querySelector("#workbook-uploads").open = true;
+  }
 }
 
-function workbookViewer(template) {
-  if (!template) return emptyState("No workbook yet", "When an approved mentor uploads the current PDF, it will appear here.");
-  return emptyState("Workbook ready", "Use “Open workbook in reader” to view this private PDF securely.");
+function submissionList(subject, student) {
+  const records = subjectSubmissions(subject);
+  return `<article class="portal-panel"><h2>${student ? "My submitted work" : "Student submissions"}</h2>
+    ${records.length ? `<p class="portal-muted portal-small">Choose a submission to read or leave feedback.</p>
+      <div class="portal-submission-list">${records.map(row => {
+        const name = escapeHtml(row.original_filename || "Completed workbook.pdf");
+        const selected = state.selectedSubmission?.id === row.id;
+        return `<button type="button" class="portal-submission-item ${selected ? "selected" : ""}" data-open-submission="${row.id}" aria-pressed="${selected}" style="flex-wrap:wrap">
+          <span style="flex:1 1 12rem;overflow-wrap:anywhere"><strong>${student ? name : escapeHtml(row.student_display_name)}</strong>
+            ${student ? "" : `<span>${escapeHtml(row.school)} · Class ${escapeHtml(row.class_level)} · ${escapeHtml(row.section)}</span><span>${name}</span>`}
+            <span>${formatDate(row.submitted_at, true)}</span>
+          </span>
+          ${hasPdf(row) ? statusPill(row.status) : '<span class="portal-pill">PDF removed</span>'}
+        </button>`;
+      }).join("")}</div>` : '<p class="portal-muted portal-small">No submissions yet.</p>'}
+    ${student ? '<div id="my-pdfs"></div>' : ""}
+  </article>`;
 }
 
-function studentSubmissionHistory(subject) {
-  const submissions = state.submissions.filter((item) => item.subject_slug === subject.slug && item.status !== "uploading");
-  return `<article class="portal-panel" style="margin-top: 1rem;"><h2>My submitted work</h2><p class="portal-muted portal-small">Every successful upload is kept as a dated submission. Select one to read its comments.</p><div class="portal-submission-list">${submissions.length ? submissions.map((submission) => `<button class="portal-submission-item ${state.selectedSubmission?.id === submission.id ? "selected" : ""}" data-open-submission="${submission.id}" type="button"><span><strong>${escapeHtml(submission.original_filename || "Completed workbook.pdf")}</strong><span>Submitted ${formatDate(submission.submitted_at, true)}</span></span>${statusPill(submission.status)}</button>`).join("") : emptyState("No PDF submitted", "Choose a PDF scan in the panel on the right when your workbook is ready.")}</div></article>`;
+function studentSubmissionPanel() {
+  return `<article class="portal-panel">
+    <h2>Submit completed work</h2>
+    <form id="student-upload-form">
+      <div class="portal-upload-drop">
+        <label for="student-pdf">One PDF scan, up to 25 MB</label>
+        <input id="student-pdf" name="pdf" type="file" accept="application/pdf,.pdf" required />
+        <p id="student-file-name" class="portal-file-name"></p>
+        <div class="portal-progress" id="student-progress" aria-label="Upload progress"><span></span></div>
+      </div>
+      <div class="portal-button-row"><button class="portal-button" type="submit">Submit PDF</button></div>
+      <p id="student-upload-message" class="portal-form-message" role="status"></p>
+    </form>
+  </article>`;
 }
 
-function mentorSubmissionTable(subject) {
-  const submissions = state.submissions.filter((item) => item.subject_slug === subject.slug && item.status !== "uploading");
-  return `<article class="portal-panel" style="margin-top: 1rem;"><h2>Student submissions</h2><p class="portal-muted portal-small">Every approved mentor can review all submissions. Select a row to read feedback or leave a new comment.</p><div class="portal-table-wrap"><table class="portal-submission-table"><thead><tr><th>Student</th><th>School / class</th><th>Submitted</th><th>Status</th><th>Action</th></tr></thead><tbody>${submissions.length ? submissions.map((submission) => `<tr><td><strong>${escapeHtml(submission.student_display_name)}</strong><br><span class="portal-muted portal-small">${escapeHtml(submission.original_filename || "PDF workbook")}</span></td><td>${escapeHtml(submission.school)}<br><span class="portal-muted portal-small">Class ${escapeHtml(submission.class_level)} · ${escapeHtml(submission.section)}</span></td><td>${formatDate(submission.submitted_at)}</td><td>${statusPill(submission.status)}</td><td><button type="button" class="portal-link-button" data-review-submission="${submission.id}">Review</button></td></tr>`).join("") : `<tr><td colspan="5">No submitted PDFs for this subject yet.</td></tr>`}</tbody></table></div></article>`;
+function mentorSubjectPanel(template) {
+  return `<article class="portal-panel">
+    <details id="workbook-uploads" ${template ? "" : "open"}>
+      <summary style="cursor:pointer;font-weight:700">${template ? "Upload a new workbook version" : "Upload a workbook"}</summary>
+      <p class="portal-muted portal-small">Students see the latest PDF. Earlier versions stay in the archive.</p>
+      <form id="workbook-upload-form">
+        <div class="portal-upload-drop">
+          <label for="workbook-pdf">Choose a workbook PDF</label>
+          <input id="workbook-pdf" name="pdf" type="file" accept="application/pdf,.pdf" required />
+          <p id="workbook-file-name" class="portal-file-name"></p>
+          <div class="portal-progress" id="workbook-progress"><span></span></div>
+        </div>
+        <div class="portal-button-row"><button class="portal-button" type="submit">${template ? "Upload new version" : "Upload workbook"}</button></div>
+        <p id="workbook-upload-message" class="portal-form-message" role="status"></p>
+      </form>
+    </details>
+    <div id="my-pdfs"></div>
+  </article>`;
 }
 
-function studentSubmissionPanel(subject, template) {
-  return `<article class="portal-panel"><h2>Submit completed work</h2>${template ? `<p class="portal-muted portal-small">Upload one completed PDF scan, up to 25 MB. The submission time is recorded by the server.</p><form id="student-upload-form"><div class="portal-upload-drop"><strong>PDF only</strong><br><span class="portal-muted portal-small">Do not upload photos, Word files, or ZIP files.</span><input id="student-pdf" name="pdf" type="file" accept="application/pdf,.pdf" required /><p id="student-file-name" class="portal-file-name">No file selected.</p><div class="portal-progress" id="student-progress" aria-label="Upload progress"><span></span></div></div><div class="portal-button-row"><button class="portal-button" type="submit">Submit PDF</button></div><p id="student-upload-message" class="portal-form-message"></p></form>` : `<div class="portal-notice portal-warning">The submission button will appear after an approved mentor uploads the workbook PDF for this subject.</div>`}</article>${commentPanel()}`;
-}
-
-function mentorSubjectPanel(subject, template) {
-  return `<article class="portal-panel"><h2>Workbook library</h2><p class="portal-muted portal-small">Upload a new PDF when this subject's student workbook changes. The prior version remains archived; students see the current version.</p><form id="workbook-upload-form"><div class="portal-upload-drop"><strong>Workbook PDF only</strong><input id="workbook-pdf" name="pdf" type="file" accept="application/pdf,.pdf" required /><p id="workbook-file-name" class="portal-file-name">No file selected.</p><div class="portal-progress" id="workbook-progress"><span></span></div></div><div class="portal-button-row"><button class="portal-button" type="submit">${template ? "Upload new version" : "Upload workbook"}</button></div><p id="workbook-upload-message" class="portal-form-message"></p></form></article>${state.selectedSubmission ? mentorReviewPanel(subject) : `<article class="portal-panel"><h2>Feedback</h2><p class="portal-muted">Choose a student submission to view it and leave feedback.</p></article>`}`;
-}
-
-function commentPanel() {
-  if (!state.selectedSubmission) return `<article class="portal-panel"><h2>Feedback</h2><p class="portal-muted">After you submit a workbook, choose it from “My submitted work” to see the conversation with mentors.</p></article>`;
-  return `<article class="portal-panel"><h2>Feedback on this submission</h2><div class="portal-button-row" style="margin-top:0;"><button class="portal-button portal-secondary" type="button" data-view-submission="${state.selectedSubmission.id}">Open my PDF</button></div>${renderComments()}${commentComposer()}</article>`;
-}
-
-function mentorReviewPanel() {
-  return `<article class="portal-panel"><h2>Review selected submission</h2><p class="portal-muted portal-small"><strong>${escapeHtml(state.selectedSubmission.student_display_name)}</strong><br>${escapeHtml(state.selectedSubmission.school)} · Class ${escapeHtml(state.selectedSubmission.class_level)} · ${escapeHtml(state.selectedSubmission.section)}<br>Submitted ${formatDate(state.selectedSubmission.submitted_at, true)}</p><div class="portal-button-row" style="margin-top:0;"><button class="portal-button portal-secondary" type="button" data-view-submission="${state.selectedSubmission.id}">Open submitted PDF</button><button class="portal-button portal-secondary" data-mark-reviewed="${state.selectedSubmission.id}" type="button">Mark reviewed</button></div>${renderComments()}${commentComposer()}</article>`;
+function feedbackPanel(student) {
+  const row = state.selectedSubmission;
+  if (!row) return "";
+  const name = escapeHtml(row.original_filename || "Completed workbook.pdf");
+  return `<article class="portal-panel">
+    <h2 tabindex="-1" id="feedback-title">Feedback</h2>
+    <p class="portal-muted portal-small" style="overflow-wrap:anywhere">
+      ${student ? "" : `<strong>${escapeHtml(row.student_display_name)}</strong><br>`}
+      ${name} · ${formatDate(row.submitted_at, true)}
+    </p>
+    ${hasPdf(row) ? `<div class="portal-button-row">
+      <button class="portal-button portal-secondary" type="button" data-view-submission="${row.id}">${student ? "Open my PDF" : "Open submitted PDF"}</button>
+      ${student || row.status === "reviewed" ? "" : `<button class="portal-link-button" data-mark-reviewed="${row.id}" type="button">Mark reviewed</button>`}
+    </div>` : '<p class="portal-muted portal-small">The PDF was removed. You can still read and add comments.</p>'}
+    ${renderComments()}${commentComposer()}
+  </article>`;
 }
 
 function renderComments() {
@@ -730,7 +817,7 @@ function commentComposer() {
   return `<form id="comment-form" class="portal-comment-form"><div class="portal-field"><label for="comment-body">Add a comment</label><textarea id="comment-body" name="body" maxlength="2000" placeholder="Write a useful question, observation, or response…" required></textarea></div><div class="portal-button-row"><button class="portal-button portal-secondary" type="submit">Post comment</button></div><p id="comment-message" class="portal-form-message"></p></form>`;
 }
 
-function bindSubjectActions(subject, template) {
+function bindSubjectActions(subject) {
   const fileInput = document.querySelector("#student-pdf");
   if (fileInput) {
     fileInput.addEventListener("change", () => {
@@ -749,13 +836,73 @@ function bindSubjectActions(subject, template) {
   document.querySelectorAll("[data-mark-reviewed]").forEach((button) => button.addEventListener("click", () => markReviewed(button.dataset.markReviewed)));
 }
 
-async function loadComments(submissionId) {
+function bindUploadControls(subject, student) {
+  const panel = document.querySelector("#my-pdfs");
+  const profile = state.profile;
+  mountUploadControls(panel, {
+    profile,
+    subject,
+    kind: student ? "submission" : "workbook",
+    rows: student ? state.submissions : state.myVersions,
+    describe: row => student ? formatDate(row.submitted_at, true)
+      : `Version ${row.version_number} · ${row.is_current ? "Current" : row.pdf_removal_pending ? "Removed" : "Archived"} · ${formatDate(row.uploaded_at)}`,
+    open: openDrivePdf,
+    request: async body => {
+      if (app.querySelector("button[type=submit]:disabled")) throw new Error("Wait for your upload or comment to finish first.");
+      const { data } = await supabase.auth.getSession();
+      if (!panel.isConnected || state.profile !== profile || data?.session?.user?.id !== profile.id) {
+        throw new Error("Sign in again before managing your PDFs.");
+      }
+      return invokeFunction("delete-portal-upload", body);
+    },
+    refresh: async (row, result) => {
+      // Keep the selected conversation. Only the PDF was removed.
+      let message = result.pending ? "The PDF is hidden. Retry deletion to finish moving it to Drive trash."
+        : `Deleted “${row.original_filename || "Workbook.pdf"}”.`;
+      let warning = Boolean(result.pending);
+      if (!student) {
+        // The server may have restored another mentor’s workbook as current.
+        try {
+          const { data, error } = await workbookQuery();
+          if (error) throw error;
+          if (!panel.isConnected || state.profile !== profile) return;
+          setWorkbooks(data);
+        } catch {
+          if (!panel.isConnected || state.profile !== profile) return;
+          state.templates = state.templates.filter(item => item.id !== row.id);
+          message += " Return to all subjects to reload the workbook list.";
+          warning = true;
+        }
+      }
+      if (!panel.isConnected || state.profile !== profile) return;
+      Object.assign(row, { drive_file_id: null, pdf_removal_pending: Boolean(result.pending) });
+      if (!student) row.is_current = false;
+      const draft = document.querySelector("#comment-body")?.value;
+      renderSubject();
+      const comment = document.querySelector("#comment-body");
+      if (comment && draft) comment.value = draft;
+      const target = document.querySelector("#my-pdfs");
+      const details = target.querySelector("details");
+      if (details) details.open = true;
+      const notice = document.createElement("p");
+      notice.setAttribute("role", "status");
+      notice.tabIndex = -1;
+      notice.style.overflowWrap = "anywhere";
+      setMessage(notice, message, warning ? "error" : "success");
+      target.prepend(notice);
+      notice.focus();
+    },
+  });
+}
+
+async function readComments(submissionId) {
   const { data, error } = await supabase.from("submission_comments").select("*").eq("submission_id", submissionId).order("created_at", { ascending: true });
-  if (error) {
-    state.comments = [];
-    return;
-  }
-  state.comments = data || [];
+  return error ? [] : data || [];
+}
+
+async function loadComments(submissionId) {
+  const comments = await readComments(submissionId);
+  if (state.selectedSubmission?.id === submissionId) state.comments = comments;
 }
 
 async function postComment(event) {
@@ -777,7 +924,10 @@ async function postComment(event) {
     setFormBusy(form, false);
     return;
   }
+  if (!form.isConnected) return;
   await loadComments(state.selectedSubmission.id);
+  if (!form.isConnected) return;
+  delete state.selectedSubmission.draftComment;
   renderSubject();
 }
 
@@ -786,7 +936,10 @@ async function markReviewed(submissionId) {
   if (error) return alert(humanError(error.message));
   const current = state.submissions.find((item) => item.id === submissionId);
   if (current) current.status = "reviewed";
+  if (state.selectedSubmission?.id !== submissionId) return;
+  const draft = document.querySelector("#comment-body")?.value;
   renderSubject();
+  if (draft) document.querySelector("#comment-body").value = draft;
 }
 
 async function submitStudentPdf(event, subject) {
@@ -1033,6 +1186,7 @@ async function signOut() {
   state.user = null;
   state.profile = null;
   state.templates = [];
+  state.myVersions = [];
   state.submissions = [];
   state.comments = [];
   state.authMode = "sign-in";
