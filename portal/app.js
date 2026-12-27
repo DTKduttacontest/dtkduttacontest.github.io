@@ -1,3 +1,4 @@
+import { taskBell } from "./pending-tasks.js?v=tasks-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
 import { hasPdf, mountUploadControls } from "./upload-controls.js?v=pdf-1";
 import { showPortalPdf, closePortalPdf } from "./pdf-reader.js?v=pdf-1";
@@ -45,6 +46,51 @@ const state = {
   pendingRegistration: null,
   dashboardNotice: null,
 };
+
+let showStudioTask = null;
+const bell = taskBell(document.querySelector("#portal-tasks"), {
+  async read(signal) {
+    const { data, error } = await supabase.rpc("portal_pending_tasks").abortSignal(signal);
+    if (error) throw error;
+    return data;
+  },
+  label: slug => subjectBySlug(slug)?.label || "workbook",
+  escape: escapeHtml,
+  navigate: openPendingTask,
+});
+
+function focusTask(target) {
+  if (!target) return;
+  target.classList.add("portal-task-target");
+  if (!target.matches("button")) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "center" });
+}
+
+async function openPendingTask(task) {
+  if (!state.profile || !state.session || state.profile.id !== state.session.user.id) return;
+  if (app.querySelector('button[type=submit]:disabled, #dtk-class-eight[aria-busy="true"], #dtk-file-dialog[open]')) {
+    alert("Please finish your current action before opening another task.");
+    return;
+  }
+  const studio = document.querySelector("#workbook-studio");
+  const inStudio = ["prepare","designer","request","peer"].includes(task.kind);
+  if (inStudio && studio && showStudioTask) return showStudioTask(task);
+
+  const dirty = [...app.querySelectorAll('input[type=file], textarea, input[type=text]')].some(field =>
+    field.files?.length || (!field.readOnly && field.value.trim() && field.value !== field.defaultValue));
+  if (dirty && !confirm("Leave this page? Your unsaved changes will be lost.")) return;
+  clearStudioRoute();
+  if (inStudio && canDesignWorkbooks()) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("workbook","studio");
+    if (task.kind === "peer") url.searchParams.set("review",task.project);
+    window.history.replaceState(window.history.state, "", url);
+    return openWorkbookStudio(task);
+  }
+  if (task.kind === "approval" && state.profile.role === "admin") return renderMentorApprovals(task.approval);
+  if (subjectBySlug(task.subject)) return loadDashboard(task);
+}
 
 function escapeHtml(value = "") {
   return String(value)
@@ -114,6 +160,8 @@ function configNotice() {
 }
 
 function renderLanding(message = "", type = "", registrationDefaults = {}) {
+  bell.connect(null);
+  showStudioTask = null;
   const signingIn = state.authMode === "sign-in";
   app.innerHTML = `
     <div class="portal-shell portal-landing">
@@ -240,6 +288,8 @@ function renderPasswordResetRequest(message = "", type = "") {
 }
 
 function renderChooseNewPassword(message = "", type = "") {
+  bell.connect(null);
+  showStudioTask = null;
   app.innerHTML = `
     <div class="portal-shell">
       <section class="portal-card" style="max-width: 620px; margin: 3rem auto;">
@@ -449,6 +499,7 @@ async function bootAuthenticated() {
     await completeProfile(profileDataFromMetadata(session.user));
     return;
   }
+  bell.connect(profile.role === "student" || canDesignWorkbooks() ? profile.id : null);
   if (canDesignWorkbooks() && new URLSearchParams(window.location.search).get("workbook") === "studio") {
     return openWorkbookStudio();
   }
@@ -484,7 +535,8 @@ function clearStudioRoute() {
   }
 }
 
-async function openWorkbookStudio() {
+async function openWorkbookStudio(task = null) {
+  showStudioTask = null;
   if (!canDesignWorkbooks()) return loadDashboard();
   const profile = state.profile;
   app.innerHTML = `<div class="portal-shell">
@@ -504,18 +556,26 @@ async function openWorkbookStudio() {
   document.querySelector("#sign-out").addEventListener("click", signOut);
   try {
     const [{ mountStudio }, { studioClient }] = await Promise.all([
-      import("./workbook-studio.js?v=peer-mail-1"),
+      import("./workbook-studio.js?v=tasks-1"),
       import("./workbook-client.js?v=studio-desk-1"),
       loadStudioStyles(),
     ]);
     if (!root.isConnected || state.profile !== profile) return;
     const client = studioClient(supabase, profile.id, PORTAL_CONFIG.supabaseUrl);
-    await mountStudio(root, { profile, onBack, ...client });
+    let first = true;
+    const showTask = await mountStudio(root, { profile, onBack, task, ...client,
+      onData() {
+        // The initial load runs alongside the bell. Recheck after every Studio update.
+        if (!first && root.isConnected && state.profile === profile) void bell.refresh();
+        first = false;
+      },
+    });
+    if (root.isConnected && state.profile === profile) showStudioTask = showTask;
   } catch {
     if (!root.isConnected) return;
     root.innerHTML = `<p class="portal-notice portal-error" role="alert">The studio couldn’t open. Check your connection and try again.</p>
       <button type="button" class="portal-button" id="retry-studio">Try again</button>`;
-    root.querySelector("#retry-studio").addEventListener("click", openWorkbookStudio);
+    root.querySelector("#retry-studio").addEventListener("click", () => openWorkbookStudio(task));
   }
 }
 
@@ -529,7 +589,9 @@ function setWorkbooks(versions) {
   state.myVersions = isStaff() ? versions.filter(row => row.uploaded_by === state.profile.id) : [];
 }
 
-async function loadDashboard() {
+async function loadDashboard(task = null) {
+  const profile = state.profile;
+  showStudioTask = null;
   app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Loading your subjects…</section>`;
   const submissionQuery = supabase.from("submissions").select("*").order("submitted_at", { ascending: false });
   if (!isStaff()) submissionQuery.eq("student_id", state.profile.id);
@@ -537,6 +599,7 @@ async function loadDashboard() {
     workbookQuery(),
     submissionQuery,
   ]);
+  if (profile !== state.profile) return;
   if (templatesResult.error || submissionsResult.error) {
     return renderErrorPage(humanError(templatesResult.error?.message || submissionsResult.error?.message || "The portal data could not be loaded."));
   }
@@ -544,6 +607,18 @@ async function loadDashboard() {
   state.submissions = submissionsResult.data || [];
   state.openSubject = null;
   state.selectedSubmission = null;
+  if (task?.kind && subjectBySlug(task.subject)) {
+    const version = state.templates.find(row => row.subject_slug === task.subject);
+    const row = state.submissions.find(item => item.id === task.submission && item.subject_slug === task.subject);
+    const student = profile.role === "student";
+    const current = student && version?.id === task.version
+      ? state.submissions.find(item => item.workbook_version_id === version.id && item.subject_slug === task.subject && item.status !== "uploading" && hasPdf(item)) : null;
+    const valid = student
+      ? version?.id === task.version && (task.kind === "submit" ? !current : task.kind === "revise" && current?.status === "needs_revision" && current === row)
+      : task.kind === "submission" && row?.status === "submitted" && hasPdf(row);
+    if (valid) return openSubject(task.subject, task);
+    state.dashboardNotice = {message:"This task has changed or is already complete. Check Pending tasks for the latest list."};
+  }
   renderDashboard();
 }
 
@@ -670,14 +745,20 @@ function mentorDashboard() {
     </section>` : ""}`;
 }
 
-async function openSubject(slug) {
+async function openSubject(slug, task = null) {
   const subject = subjectBySlug(slug);
   if (!subject) return;
   state.openSubject = subject;
   const records = subjectSubmissions(subject);
-  state.selectedSubmission = records.find(hasPdf) || records[0] || null;
+  state.selectedSubmission = (task?.submission && records.find(row => row.id === task.submission)) || records.find(hasPdf) || records[0] || null;
   state.comments = state.selectedSubmission ? null : [];
   renderSubject();
+  if (task) {
+    if (task.kind === "submit") {
+      // Keep the current workbook link and the upload form together on a small screen.
+      focusTask(document.querySelector(".portal-current-workbook"));
+    } else focusTask(document.querySelector("#feedback-title"));
+  } else window.scrollTo(0, 0);
   if (state.selectedSubmission) await loadComments(state.selectedSubmission.id);
 }
 
@@ -878,6 +959,7 @@ function bindUploadControls(subject, student) {
       }
       if (!panel.isConnected || state.profile !== profile) return;
       Object.assign(row, { drive_file_id: null, pdf_removal_pending: Boolean(result.pending) });
+      void bell.refresh();
       if (!student) row.is_current = false;
       const draft = document.querySelector("#comment-body")?.value;
       renderSubject();
@@ -945,6 +1027,7 @@ async function markReviewed(submissionId) {
   if (error) return alert(humanError(error.message));
   const current = state.submissions.find((item) => item.id === submissionId);
   if (current) current.status = "reviewed";
+  void bell.refresh();
   if (state.selectedSubmission?.id !== submissionId) return;
   const draft = document.querySelector("#comment-body")?.value;
   renderSubject();
@@ -975,6 +1058,7 @@ async function submitStudentPdf(event, subject) {
       submission_id: started.data.submission_id,
     });
     if (finished.error) throw finished.error;
+    void bell.refresh();
     setMessage(message, "Your PDF has been submitted and dated by the portal.", "success");
     await loadDashboard();
     await openSubject(subject.slug);
@@ -1009,6 +1093,7 @@ async function submitWorkbookPdf(event, subject) {
       workbook_version_id: started.data.workbook_version_id,
     });
     if (finished.error) throw finished.error;
+    void bell.refresh();
     await loadDashboard();
     await openSubject(subject.slug);
   } catch (uploadError) {
@@ -1114,14 +1199,29 @@ async function handleMentorAction(action) {
   }
 }
 
-async function renderMentorApprovals() {
+async function renderMentorApprovals(requestId = null) {
+  const profile = state.profile;
+  if (profile?.role !== "admin") return;
   app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Loading mentor requests…</section>`;
   const response = await invokeFunction("list-mentor-approvals", {});
+  if (state.profile !== profile) return;
   if (response.error) return renderErrorPage(humanError(response.error.message));
   const requests = response.data?.requests || [];
   app.innerHTML = `<div class="portal-shell"><button class="portal-back-link" id="back-dashboard" type="button">← Back to dashboard</button><section class="portal-panel"><p class="portal-eyebrow">Super-admin only</p><h1 style="font-size:clamp(2rem,4vw,3rem);">Mentor approvals</h1><p class="portal-lede">A mentor applicant must verify their own email first. A pending request has a one-time code in ${escapeHtml(PORTAL_CONFIG.supportEmail)}. An expired request needs a fresh code before it can be approved.</p>${requests.length ? `<div class="portal-submission-list">${requests.map((request) => { const ready = request.status === "pending"; return `<article class="portal-submission-item"><span><strong>${escapeHtml(request.display_name)}</strong><span>${escapeHtml(request.email)} · requested ${formatDate(request.created_at, true)} · ${ready ? "code sent — waiting for approval" : "needs a fresh code"}</span></span>${ready ? `<button class="portal-button" type="button" data-approve-mentor="${request.id}">Approve</button>` : `<span class="portal-muted portal-small">Ask the applicant to request a fresh code.</span>`}</article>`; }).join("")}</div>` : `<p class="portal-muted">There are no mentor requests.</p>`}</section></div>`;
   document.querySelector("#back-dashboard").addEventListener("click", loadDashboard);
-  document.querySelectorAll("[data-approve-mentor]").forEach((button) => button.addEventListener("click", () => promptMentorApproval(button.dataset.approveMentor)));
+  const buttons = [...document.querySelectorAll("[data-approve-mentor]")];
+  buttons.forEach(button => button.addEventListener("click", () => promptMentorApproval(button.dataset.approveMentor)));
+  if (requestId) {
+    const target = buttons.find(button => button.dataset.approveMentor === requestId);
+    if (target) focusTask(target);
+    else {
+      const notice = document.createElement("p");
+      notice.className = "portal-notice";
+      notice.textContent = "That application is no longer waiting for approval.";
+      app.querySelector(".portal-panel").prepend(notice);
+      focusTask(notice);
+    }
+  }
 }
 
 function promptMentorApproval(requestId) {
@@ -1140,6 +1240,7 @@ function promptMentorApproval(requestId) {
     const result = await invokeFunction("approve-mentor", { approval_request_id: requestId, code });
     if (result.error) { setMessage(message, humanError(result.error.message), "error"); setFormBusy(form, false); return; }
     close();
+    void bell.refresh();
     await renderMentorApprovals();
   });
   document.body.append(modal);
@@ -1196,6 +1297,8 @@ function humanError(message = "") {
 }
 
 async function signOut() {
+  bell.connect(null);
+  showStudioTask = null;
   closePortalPdf();
   clearStudioRoute();
   await supabase.auth.signOut();
@@ -1229,12 +1332,11 @@ async function initialize() {
   else renderLanding();
   supabase.auth.onAuthStateChange((event, nextSession) => {
     if (!nextSession || nextSession.user?.id !== state.profile?.id || event === "PASSWORD_RECOVERY") closePortalPdf();
-    if (document.querySelector("#workbook-studio") &&
-        (event === "SIGNED_OUT" || (nextSession?.user && nextSession.user.id !== state.profile?.id))) {
+    if (state.profile && (event === "SIGNED_OUT" || (nextSession?.user && nextSession.user.id !== state.profile.id))) {
       state.profile = null;
       state.session = null;
       state.user = null;
-      renderLanding("Your session changed. Sign in again to open the workbook studio.");
+      renderLanding("Your session changed. Sign in again to open the portal.");
       return;
     }
     if (event === "PASSWORD_RECOVERY" && nextSession) {

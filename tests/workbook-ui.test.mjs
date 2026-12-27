@@ -13,7 +13,7 @@ const slot=p=>{
  const [starts,ends,chapter]=slots[[p.title,p.i,p.weeks].join('|')];
  return {id:p.id,title:p.title,i:p.i,weeks:p.weeks,starts,ends,chapter,a:Date.parse(starts)/86400000,b:Date.parse(ends)/86400000};
 };
-async function setup(who='mentor',projects=structuredClone([history,physics]),{reviews=[],myAttachments=[],search=""}={}){
+async function setup(who='mentor',projects=structuredClone([history,physics]),{reviews=[],myAttachments=[],search="",task,onData}={}){
  const events=[], nodes={}, handles={},downloads=[], scrolls=[];
  const node=key=>nodes[key]??={innerHTML:'',textContent:'',value:'',dataset:{},hidden:true,disabled:false,id:key.slice(1),setAttribute(){},removeAttribute(){},select(){},focus(){},scrollIntoView(){scrolls.push(key)},setCustomValidity(){},reportValidity(){},querySelector:node,showModal(){this.open=true},close(){this.open=false}};
  const container={querySelector:()=>({querySelector:node,addEventListener:(key,handler)=>handles[key]=handler,querySelectorAll:()=>[],setAttribute(){},getBoundingClientRect:()=>({top:0})})};
@@ -60,7 +60,7 @@ async function setup(who='mentor',projects=structuredClone([history,physics]),{r
   ++p.rev;
   return {id:q.id};
  };
- await mountStudio(container,{search,profile:{id:who,role:who==='admin'?'admin':'mentor'},request,download:async(...args)=>downloads.push(args)});
+ const showTask=await mountStudio(container,{search,task,onData,profile:{id:who,role:who==='admin'?'admin':'mentor'},request,download:async(...args)=>downloads.push(args)});
  const get=k=>node('#dtk-'+k);
  const ui=()=>get('main').innerHTML;
  const click=dataset=>handles.click({target:{closest:()=>({type:'button',dataset})}});
@@ -81,7 +81,7 @@ async function setup(who='mentor',projects=structuredClone([history,physics]),{r
   dataset:{review},querySelector:sel=>sel==='textarea'?{value:text}:{files:file?[file]:[]}
  }});
  const pick=value=>handles.change({target:{id:'dtk-picker',value}});
- return {get,ui,click,choose,scrolls,fill,submit,change,events,tile,picker,projects,dialog,answer,pick,downloads,attach,sendReview};
+ return {showTask,get,ui,click,choose,scrolls,fill,submit,change,events,tile,picker,projects,dialog,answer,pick,downloads,attach,sendReview};
 }
 test('proposer controls, reviewed documents and subject locks follow the saved version',async()=>{
 const a1=await setup();
@@ -435,4 +435,91 @@ test('message history identifies a peer by display name and escapes it',async()=
  const panel=w.get('more').innerHTML;
  a.match(panel,/Meena &lt;Reviewer&gt;/);
  a.doesNotMatch(panel,/<Reviewer>|undefined/);
+});
+
+test('bell opens the specified designer or preparation task in the right mode and preserves an unsent review',async()=>{
+ const projects=structuredClone([physics,{...history,owner:'admin',files:files(5)}]);
+ const designer={kind:'designer',project:history.id,turn:5,rev:1};
+ const w=await setup('admin',projects,{task:designer});
+ a.match(w.ui(),/Review draft 2/);
+ a.match(w.ui(),/data-id="history-team"/);
+ a.deepEqual(w.scrolls,['#dtk-main']);
+ w.fill('response','This belongs to History only.');
+ await w.click({pane:'schedule'});
+ const prepare={kind:'prepare',project:physics.id,turn:0,rev:0};
+ a.equal(await w.showTask(prepare),true);
+ a.match(w.ui(),/Prepare the questionnaire/);
+ a.match(w.ui(),/data-id="physics-team"/);
+ a.doesNotMatch(w.ui(),/This belongs to History/);
+ a.equal(await w.showTask(designer),true);
+ a.match(w.ui(),/This belongs to History only/);
+ a.equal(w.events.length,0);
+});
+
+test('bell targets the pending applicant without approving them and refuses stale or unauthorized actions',async()=>{
+ const member={id:'requested',name:'Second peer',revision:'today',status:'pending'};
+ const projects=structuredClone([{...history,reviewers:[{...member,id:'first'},member]},physics]);
+ const task={project:history.id,kind:'request',reviewer:member.id,revision:member.revision,rev:1};
+ const w=await setup('mentor',projects,{task});
+ a.match(w.ui(),/dtk-team" open/);
+ a.match(w.ui(),/dtk-request-requested/);
+ a.deepEqual(w.scrolls,['#dtk-request-requested']);
+ projects[0].reviewers[1].status='approved';
+ for(const stale of [task,{...task,reviewer:'first',revision:'yesterday'},
+  {project:physics.id,kind:'prepare'}, {project:history.id,kind:'designer',turn:3},
+  {project:history.id,kind:'designer',turn:1,rev:0}]){
+  a.equal(await w.showTask(stale),false);
+  a.match(w.ui(),/no longer pending/);
+  a.doesNotMatch(w.ui(),/data-id=|data-decision|data-approve|data-edit/);
+ }
+ a.equal(w.events.length,0);
+ await w.click({refresh:''});
+ a.match(w.ui(),/Complete your questionnaire/);
+ const unrelated=await setup('admin',projects,{task:{...task,reviewer:'first'}});
+ a.match(unrelated.ui(),/no longer pending/);
+ a.doesNotMatch(unrelated.ui(),/Prepare the questionnaire|data-edit/);
+});
+
+test('bell refreshes the full list after feedback and never retargets a closed or replaced peer task',async()=>{
+ const reviews=[physics,history].map(p=>({...slot(p),rev:p.rev,status:'approved',topic:p.topic,draft:0,due:Date.now(),sent:[]}));
+ const snapshots=[];
+ const task={kind:'peer',project:history.id,turn:1,rev:1};
+ const w=await setup('peer',[],{reviews,task,onData:data=>snapshots.push(data),search:'?workbook=studio&review='+physics.id});
+ a.deepEqual(w.scrolls,['#dtk-review-history-team']);
+ a.equal(snapshots.length,1);
+ a.equal(snapshots[0].reviews[1].sent.length,0);
+ a.equal(snapshots[0].mailReady,true);
+ await w.sendReview(history.id,'Rephrase the question?');
+ a.equal(snapshots.length,2);
+ a.equal(snapshots[1].reviews[1].sent.length,1);
+ a.equal(await w.showTask(task),false);
+ a.match(w.ui(),/no longer pending/);
+ a.doesNotMatch(w.ui(),/data-review=|data-peer=/);
+ reviews[1].sent[0].withdrawnDraft=true;
+ reviews[1].rev++;
+ a.equal(await w.showTask(task),false);
+ a.equal(await w.showTask({...task,rev:2}),true);
+ a.match(w.ui(),/Download Questionnaire/);
+ reviews[1].due=null;
+ a.equal(await w.showTask({...task,rev:2}),false);
+ reviews[1].due=Date.now();
+ reviews[1].status='removed';
+ a.equal(await w.showTask({...task,rev:2}),false);
+ a.equal(w.events.length,1);
+});
+
+test('cancelling a task switch keeps proposal edits',async t=>{
+ const w=await setup();
+ const prev=globalThis.confirm;
+ t.after(()=>{if(prev===undefined)delete globalThis.confirm;else globalThis.confirm=prev;});
+ await w.click({edit:''});
+ w.fill('topic','Unsaved topic');
+ globalThis.confirm=()=>false;
+ const task={kind:'designer',project:history.id,turn:1};
+ a.equal(await w.showTask(task),false);
+ a.equal(w.get('topic').value,'Unsaved topic');
+ globalThis.confirm=()=>true;
+ a.equal(await w.showTask(task),true);
+ a.match(w.ui(),/Complete your questionnaire/);
+ a.equal(w.events.length,0);
 });

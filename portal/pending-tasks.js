@@ -1,0 +1,232 @@
+// Pending work lives in the portal, never in browser storage or a read/unread flag.
+const day = new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"short",timeZone:"Asia/Kolkata"});
+const time = new Intl.DateTimeFormat("en-IN",{hour:"numeric",minute:"2-digit",timeZone:"Asia/Kolkata"});
+
+const paths = {
+  bell:'M18 9a6 6 0 0 0-12 0c0 6-2.5 6.5-2.5 8h17c0-1.5-2.5-2-2.5-8ZM10 20a2.4 2.4 0 0 0 4 0',
+  refresh:'M20 5v5h-5M4 19v-5h5M5 9a7.5 7.5 0 0 1 14.5-.5L20 10M4 14l.5 1.5A7.5 7.5 0 0 0 19 15',
+  document:'M14 3H5v18h14V8l-5-5ZM14 3v6h5M9 13h6M9 17h4',
+  review:'M4 4h16v13H9l-5 4V4Zm4 6 2.5 2.5L16 8',
+  person:'M14 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M8 4a3.5 3.5 0 1 0 .01 7A3.5 3.5 0 0 0 8 4ZM16 11h6m-3-3v6',
+  arrow:'m9 6 6 6-6 6',
+};
+const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+
+function stage(turn) {
+  if (turn <= 1) return "questionnaire";
+  if (turn <= 3) return "Draft 1";
+  if (turn <= 5) return "Draft 2";
+  return turn <= 7 ? "final draft" : "corrected final draft";
+}
+
+export function describeTask(item, subject, now = Date.now()) {
+  const {kind,title,turn,name} = item;
+  let action, detail, symbol = "document";
+  switch (kind) {
+    case "submit":
+    case "revise":
+      action = (kind === "revise" ? "Revise your " : "Submit your ") + subject + " workbook";
+      detail = "Version " + item.number + (kind === "revise" ? " · Check the feedback" : "");
+      break;
+    case "submission":
+      action = "Review " + subject + " submission";
+      detail = [name, item.class && "Class " + item.class + (item.section || ""), item.since && day.format(new Date(item.since)) + " · " + time.format(new Date(item.since)) + " IST"].filter(Boolean).join(" · ");
+      symbol = "review";
+      break;
+    case "designer":
+      action = turn === 1 ? "Complete the questionnaire" : turn >= 7 ? "Check the " + stage(turn) : "Review " + stage(turn);
+      detail = title + " · Lead designer";
+      break;
+    case "prepare":
+      action = "Upload " + (turn === 0 || turn >= 6 ? "the " : "") + stage(turn);
+      detail = title + " · Workbook Studio";
+      break;
+    case "peer":
+      action = "Give feedback on " + (turn === 1 || turn >= 7 ? "the " : "") + stage(turn);
+      detail = title + " · Peer review";
+      symbol = "review";
+      break;
+    case "request":
+      action = "Review " + name + "’s request";
+      detail = title + " · Join as a peer reviewer";
+      symbol = "person";
+      break;
+    case "approval":
+      action = "Review mentor application";
+      detail = name;
+      symbol = "person";
+      break;
+    default: throw new Error("Unknown task");
+  }
+  const due = Date.parse(item.due);
+  const overdue = due < now;
+  const deadline = Number.isFinite(due) ?
+    (overdue ? "Overdue · " : "Due ") + day.format(due) + ", " + time.format(due) + " IST" : "";
+  return {action,detail,symbol,deadline,overdue};
+}
+
+function key(t) {
+  return [t.kind,t.project,t.reviewer,t.turn,t.rev,t.revision,t.approval,t.version,t.submission].join("/");
+}
+
+export function orderTasks(rows) {
+  const due = t => Date.parse(t.due) || Infinity;
+  return rows.slice().sort((a,b) =>
+    Number(a.kind === "submission") - Number(b.kind === "submission") ||
+    due(a) - due(b) || Date.parse(a.since) - Date.parse(b.since) || key(a).localeCompare(key(b)));
+}
+
+export function taskListHtml(rows, label, escape) {
+  if (!rows.length) return `<div class="portal-task-empty">${icon("review")}<strong>You’re all caught up</strong><span>No pending tasks.</span></div>`;
+  let html = "";
+  rows.forEach((task,i) => {
+    const {action,detail,symbol,deadline,overdue} = describeTask(task, label(task.subject));
+    if (task.kind === "submission" && rows[i-1]?.kind !== "submission") {
+      html += '<h3>Shared student reviews</h3>';
+    }
+    html += `<button type="button" class="portal-task-item" data-task="${i}">
+      <span class="portal-task-symbol is-${symbol}">${icon(symbol)}</span>
+      <span class="portal-task-copy"><strong>${escape(action)}</strong><span>${escape(detail)}</span>
+      ${deadline ? `<span class="portal-task-deadline${overdue ? " is-overdue" : ""}">${escape(deadline)}</span>` : ""}</span>
+      ${icon("arrow")}</button>`;
+  });
+  return html;
+}
+
+// The account and the request number are both checked. A late response can
+// never repaint the previous person's list or undo a completed task.
+export function taskBell(host, {read, navigate, label, escape}) {
+  host.innerHTML = `<button type="button" id="portal-task-toggle" aria-controls="portal-task-panel" aria-expanded="false" title="Pending tasks">
+      ${icon("bell")}<span class="portal-task-count" aria-hidden="true" hidden></span>
+    </button>
+    <section id="portal-task-panel" aria-labelledby="portal-task-heading" hidden>
+      <div class="portal-task-head"><h2 id="portal-task-heading">Pending tasks</h2>
+        <button type="button" aria-label="Refresh pending tasks" title="Refresh pending tasks">${icon("refresh")}</button>
+      </div>
+      <div class="portal-task-status" role="status"></div>
+      <div class="portal-task-list"></div>
+    </section>`;
+  const get = selector => host.querySelector(selector);
+  const toggle = get("#portal-task-toggle"), badge = get(".portal-task-count");
+  const panel = get("#portal-task-panel"), status = get(".portal-task-status");
+  const list = get(".portal-task-list"), retry = get(".portal-task-head button");
+  let account = null, number = 0, rows = null, busy = false, last = 0, navigating = false;
+  let timer;
+
+  function close(focus = false) {
+    panel.hidden = true;
+    toggle.setAttribute("aria-expanded","false");
+    if (focus) toggle.focus({preventScroll:true});
+  }
+  function updateBadge() {
+    const count = rows?.length;
+    const message = rows ? count + (count === 1 ? " pending task" : " pending tasks") : "Pending tasks";
+    toggle.setAttribute("aria-label",message);
+    toggle.title = message;
+    badge.hidden = !count;
+    badge.textContent = count ? String(count) : "";
+  }
+  async function refresh(force = false) {
+    if (!account || (!force && (busy || Date.now()-last < 3000))) return;
+    const id = ++number;
+    busy = true;
+    if (!rows) status.textContent = "Checking your tasks…";
+    list.setAttribute("aria-busy","true");
+    retry.classList.add("is-checking");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(),15000);
+    try {
+      const data = await read(controller.signal);
+      if (id !== number) return;
+      if (data?.account !== account || !Array.isArray(data.items)) {
+        rows = null;
+        list.replaceChildren();
+        updateBadge();
+        throw new Error("Session changed");
+      }
+      const next = orderTasks(data.items);
+      const markup = taskListHtml(next,label,escape);
+      const selected = document.activeElement?.dataset?.task;
+      const prior = rows?.[selected];
+      if (JSON.stringify(next) !== JSON.stringify(rows) || list.querySelectorAll(".is-overdue").length !== next.filter(t=>Date.parse(t.due)<Date.now()).length) {
+        list.innerHTML = markup;
+        if (prior && !panel.hidden) {
+          const index = next.findIndex(t => key(t) === key(prior));
+          (list.querySelector('[data-task="' + index + '"]') || retry).focus({preventScroll:true});
+        }
+      }
+      rows = next;
+      last = Date.now();
+      status.textContent = "";
+      updateBadge();
+    } catch {
+      if (id === number) status.textContent = rows ? "Couldn’t refresh. Showing the last update." : "Tasks couldn’t load. Use the refresh button to try again.";
+    } finally {
+      clearTimeout(timeout);
+      if (id === number) {
+        busy = false;
+        list.setAttribute("aria-busy","false");
+        retry.classList.remove("is-checking");
+      }
+    }
+  }
+  function connect(id) {
+    if (account === id) return;
+    close();
+    clearInterval(timer);
+    account = id;
+    number++;
+    rows = null;
+    busy = false;
+    last = 0;
+    host.hidden = !id;
+    status.textContent = "";
+    list.replaceChildren();
+    updateBadge();
+    if (id) {
+      void refresh();
+      timer = setInterval(() => { if (!document.hidden) void refresh(); },60000);
+    }
+  }
+  function open() {
+    panel.hidden = false;
+    toggle.setAttribute("aria-expanded","true");
+    void refresh();
+  }
+  toggle.addEventListener("click", () => panel.hidden ? open() : close());
+  retry.addEventListener("click", () => refresh(true));
+  list.addEventListener("click", async event => {
+    const button = event.target.closest("[data-task]");
+    const task = rows?.[button?.dataset.task];
+    if (!task || navigating) return;
+    const owner = account;
+    close(true);
+    navigating = true;
+    try {
+      await navigate(task);
+    } catch {
+      if (owner === account) {
+        open();
+        status.textContent = "Couldn’t open that task. Please try again.";
+      }
+    } finally {
+      navigating = false;
+      if (owner === account) void refresh(true);
+    }
+  });
+  document.addEventListener("pointerdown", e => { if (!panel.hidden && !host.contains(e.target)) close(); });
+  document.addEventListener("focusin", e => { if (!panel.hidden && !host.contains(e.target)) close(); });
+  host.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); close(true); }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    if (panel.hidden) open();
+    const items = [...list.querySelectorAll("button")];
+    const i = items.indexOf(document.activeElement);
+    const down = e.key === "ArrowDown";
+    (items[i < 0 ? down ? 0 : items.length-1 : (i + (down ? 1 : -1) + items.length) % items.length] || retry).focus();
+  });
+  window.addEventListener("focus", () => refresh());
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) void refresh(); });
+  return {connect, refresh:() => refresh(true)};
+}

@@ -2,7 +2,7 @@ import {books, breaks, day, num, date, first, last, workbookSlot} from "./workbo
 
 // The portal supplies the signed-in profile, authenticated requests and private downloads.
 // All authorisation and transitions are rechecked on the server.
-export async function mountStudio(container, {profile, request, download, search=globalThis.location?.search}) {
+export async function mountStudio(container, {profile, request, download, search=globalThis.location?.search, task, onData}) {
  if (!profile || !["mentor","admin"].includes(profile.role)) throw new Error("Mentor access is required.");
  const admin=profile.role==="admin";
  container.innerHTML=`<div id="dtk-class-eight">
@@ -28,7 +28,7 @@ export async function mountStudio(container, {profile, request, download, search
     <div id="dtk-space">
      <aside id="dtk-library" hidden aria-label="Select a workbook"></aside>
      <div id="dtk-content">
-      <section class="dtk-sheet" id="dtk-main" aria-label="Workbook choice"></section>
+      <section class="dtk-sheet" id="dtk-main" tabindex="-1" aria-label="Workbook choice"></section>
     <section class="dtk-sheet dtk-year" id="dtk-year" aria-label="School calendar">
       <div class="dtk-between">
         <h2>School calendar</h2>
@@ -367,7 +367,7 @@ function teamView(x,p){
   const label={approved:"Reviewer",pending:"Request pending",declined:"Declined",removed:"Access removed"}[m.status];
   const choices=m.status==="pending"?btn(m,"approved","Approve request")+btn(m,"declined","Decline"):
     m.status==="approved"?btn(m,"removed","Remove access"):btn(m,"approved","Allow access");
-  return '<div class="dtk-between dtk-member"><div><strong>'+escape(m.name)+'</strong> · '+label+'</div>'+(hasControl?'<div class="dtk-control">'+choices+'</div>':'')+'</div>';
+  return '<div class="dtk-between dtk-member" id="dtk-request-'+escape(m.id)+'" tabindex="-1"><div><strong>'+escape(m.name)+'</strong> · '+label+'</div>'+(hasControl?'<div class="dtk-control">'+choices+'</div>':'')+'</div>';
  }).join("");
  const summary=(hasControl&&waiting?waiting+' pending · ':"")+notes.length+' feedback '+(notes.length===1?'entry':'entries');
  return '<details class="dtk-team"'+(waiting||notes.some(n=>n.draft===p.n-1||n.draft===p.n-2)?' open':'')+'><summary>Peer reviews · '+summary+'</summary>'+
@@ -791,7 +791,8 @@ function errorText(error){
  return typeof msg==="string"&&msg.length<350?msg:"Unable to complete this action. Refresh and try again.";
 }
 async function fetchEntries(preferred){
- const {items,busy:slots,mailReady:delivery,reviews:directory,myAttachments:uploads}=await request("list");
+ const payload=await request("list");
+ const {items,busy:slots,mailReady:delivery,reviews:directory,myAttachments:uploads}=payload;
  myAttachments=Array.isArray(uploads)?uploads:[];
  reviews=directory||[];
  for(const key of notesInProgress.keys()){
@@ -830,27 +831,83 @@ async function fetchEntries(preferred){
    inform("These student dates are taken. Please choose another period.",true);
   }else choice=s;
  }
+ onData?.(payload);
 }
-async function refresh(){
- if(working)return;
+// Bell links are snapshots. Resolve the exact task again against the signed-in
+// user's latest list before switching roles, books or review cards.
+function resolveTask(t){
+ const matches=row=>row.id===t.project&&(t.rev==null||row.rev===t.rev);
+ if(t.kind==="peer"){
+  const r=reviews.find(matches);
+  if(!canReview(r)||!r.due||r.withdrawnDraft||t.turn!=null&&t.turn!==r.draft+1||
+     r.sent?.some(n=>n.draft===r.draft&&!n.withdrawnDraft))return;
+  return {card:"review-"+r.id};
+ }
+ const book=entries.find(matches);
+ if(!book)return;
+ const p=phase(book);
+ if(p.owner==="done"||t.turn!=null&&p.n!==t.turn)return;
+ if(t.kind==="prepare"&&admin&&p.owner==="super")return {book,mode:"super"};
+ if(book.owner!==profile.id)return;
+ if(t.kind==="designer"&&p.owner==="mentor")return {book,mode:"mentor"};
+ if(t.kind==="request"){
+  const member=book.reviewers?.find(m=>m.id===t.reviewer&&m.status==="pending");
+  if(member&&(t.revision==null||member.revision===t.revision))return {book,mode:"mentor",card:"request-"+member.id};
+ }
+}
+function focusTask(card){
+ const node=card?$(card):stage;
+ node?.focus({preventScroll:true});
+ node?.scrollIntoView?.({block:"start"});
+}
+function openTask(t){
+ const destination=resolveTask(t);
+ if(!destination){
+  // Do not fall back to the first actionable book after a stale notification.
+  $("heading").textContent="Workbook studio";
+  for(const key of ["new","mode","year","library","more","mailstatus"])$(key).hidden=true;
+  $("step").innerHTML="";
+  $("space").dataset.layout="single";
+  stage.setAttribute("aria-label","Task unavailable");
+  stage.innerHTML='<h2>This task is no longer pending</h2><p class="dtk-copy">Open the bell for your current tasks.</p><button type="button" class="dtk-quiet" data-refresh>View workbooks</button>';
+  focusTask();
+  return false;
+ }
+ browsing=!destination.book;
+ if(!browsing){
+  role=destination.mode;
+  selected=destination.book;
+  pane="task";
+  editing=false;
+  resetSurvey();
+ }
+ render();
+ focusTask(destination.card);
+ return true;
+}
+async function refresh(target=loaded?null:task){
+ if(working)return false;
+ if(target&&loaded){
+  const leavingProposal=editing&&subject&&target.kind!=="peer";
+  if((leavingProposal||$("reason")?.value?.trim())&&!globalThis.confirm("Discard your unsaved changes and open this task?"))return false;
+ }
  const id=selected?.id;
- pending=null;
  inform();
  busy(true,"Loading workbooks…");
  try{
-  const target=!loaded&&reviewLink.get("workbook")==="studio"?reviewLink.get("review"):null;
+  const email=!loaded&&reviewLink.get("workbook")==="studio"?reviewLink.get("review"):null;
   await fetchEntries(id);
-  const linked=target&&reviews.find(r=>r.id===target&&r.status==="approved");
+  pending=null;
+  if(target)return openTask(target);
+  const linked=email&&reviews.find(r=>r.id===email&&r.status==="approved");
   if(linked)browsing=true;
   render();
-  if(linked){
-   const card=$("review-"+linked.id);
-   card?.focus({preventScroll:true});
-   card?.scrollIntoView?.({block:"start"});
-  }
+  if(linked)focusTask("review-"+linked.id);
+  return true;
  }catch(err){
   inform(errorText(err),true);
   if(!loaded)stage.innerHTML='<h2>Workbooks unavailable</h2><p class="dtk-copy">Select Refresh to try again.</p>';
+  return false;
  }finally{busy(false);}
 }
 async function mutate(action,payload,message){
@@ -1122,4 +1179,5 @@ root.addEventListener("submit",e=>{
  }
 });
 await refresh();
+return refresh;
 }
