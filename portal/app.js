@@ -1,4 +1,4 @@
-import { finishRequest, waitingFor, showServices } from "./transfer-status.js?v=1";
+import { finishRequest, waitingFor, showServices } from "./transfer-status.js?v=recovery-1";
 import { staffStep, showStaffStep } from "./staff-mfa.js?v=1";
 import { taskBell } from "./pending-tasks.js?v=flowers-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
@@ -764,7 +764,7 @@ function mentorDashboard() {
         <button class="portal-button portal-secondary" type="button" data-mentor-action="approvals">Mentor approvals</button>
         <button class="portal-button portal-secondary" type="button" data-mentor-action="drive-setup">Connect Google Drive folders</button>
       </div>
-      <section class="portal-services" tabindex="-1" aria-live="polite">Checking Google services…</section>
+      <section class="portal-services" tabindex="-1" aria-live="polite">Checking portal services…</section>
     </details>` : ""}
     ${state.profile.role === "mentor" && state.profile.approved_at ? `
     <section aria-labelledby="portal-flower-heading" class="portal-flowers">

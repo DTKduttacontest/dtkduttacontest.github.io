@@ -1,5 +1,53 @@
 // Pending records come from the signed-in uploader's restricted database
 // view. The browser never needs a storage path, OAuth token or backup copy.
+function recoveryReport(backup, now) {
+  const hour = 3600000;
+  const timestamp = value => {
+    const time = typeof value === "string" ? Date.parse(value) : NaN;
+    return Number.isFinite(time) && time <= now + 5 * 60000 ? new Date(time).toISOString() : null;
+  };
+  const complete = timestamp(backup?.last_complete);
+  const checked = timestamp(backup?.last_check);
+  const count = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
+  const total = count(backup?.total), verified = count(backup?.verified);
+  const files = total === null || verified === null ? "Count unavailable" : `${verified} of ${total}`;
+  const issues = [];
+  let status;
+  switch (backup?.status) {
+    case "running":
+      if (!checked || now - Date.parse(checked) > 2 * hour) {
+        status = "Possibly interrupted";
+        issues.push("The backup stopped reporting progress. Check the scheduled job.");
+      } else status = "In progress";
+      break;
+    case "complete":
+      status = "Complete";
+      if (verified !== null && total !== null && verified !== total) {
+        status = "Check file counts";
+        issues.push("The backup file counts disagree. Check the verification results.");
+      }
+      break;
+    case "partial":
+      status = "Incomplete";
+      issues.push("At least one backup copy is incomplete. Check both copies before relying on them.");
+      break;
+    case "capacity":
+      status = "Storage limit reached";
+      issues.push("There is too little space for the backup. Check available storage.");
+      break;
+    case "failed":
+      status = "Failed";
+      issues.push("The latest backup failed. Check the scheduled job.");
+      break;
+    default:
+      status = "Unknown";
+      issues.push("The latest backup status could not be confirmed.");
+  }
+  if (!complete) issues.push("No fully verified backup has been reported yet.");
+  else if (now - Date.parse(complete) > 36 * hour) issues.push("The last fully verified backup is more than 36 hours old.");
+  return {status, files, complete, checked, issues};
+}
+
 export function serviceReport(health, now = Date.now()) {
   const issues = [];
   const fresh = date => Number.isFinite(Date.parse(date)) && now - Date.parse(date) < 90 * 60000;
@@ -14,7 +62,9 @@ export function serviceReport(health, now = Date.now()) {
   if (health?.late > 0) issues.push(`Studio emails delayed over 15 minutes · ${health.late}`);
   if (health?.unconfirmed > 0) issues.push(`Unconfirmed emails in the last week · ${health.unconfirmed}. Check delivery before resending.`);
   if (health?.staged > 0) issues.push(`Temporary PDFs older than two hours · ${health.staged}. Check their status before removing any copies.`);
-  return {issues, rows:[
+  // Older versions of the admin response only reported Google service health.
+  const backup = health?.backup === undefined ? null : recoveryReport(health.backup, now);
+  return {issues:issues.concat(backup?.issues || []), googleIssues:issues, backup, rows:[
     ["Google Drive", drive],
     ["Studio email", studio ? "Last check passed" : "Check required"],
     ["Mentor approval email", approvals ? "Endpoint reachable" : "Connection unconfirmed"],
@@ -36,20 +86,33 @@ export function waitingFor(items, student, subject) {
 export function showServices(panel, warning, health, escape, format) {
   if (!panel?.isConnected || !warning?.isConnected) return;
   if (!health) {
-    panel.textContent = "Couldn’t read the latest Google checks. Refresh to try again.";
+    panel.textContent = "Couldn’t read the latest portal checks. Refresh to try again.";
     warning.textContent = panel.textContent;
     warning.hidden = false;
     return;
   }
-  const {issues,rows} = serviceReport(health);
+  const {issues, googleIssues, rows, backup} = serviceReport(health);
+  const details = entries => `<dl>${entries.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>`;
+  const alerts = items => items.length ? `<ul>${items.map(item=>`<li>${escape(item)}</li>`).join("")}</ul>` : "";
   panel.innerHTML = `<h3>Google services</h3>
     <p class="portal-muted portal-small">Hourly check · ${health.checked ? escape(format(health.checked,true)) : "Waiting for first check"}</p>
-    <dl>${rows.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>
+    ${details(rows)}
     <p class="portal-muted portal-small">Checks run without sending email. They cannot confirm inbox delivery.</p>
-    ${issues.length ? `<ul>${issues.map(item=>`<li>${escape(item)}</li>`).join("")}</ul>` : ""}`;
+    ${alerts(googleIssues)}
+    ${backup ? `<section aria-label="Recovery">
+      <h3>Encrypted backups</h3>
+      <p class="portal-muted portal-small">Daily backup · ${backup.checked ? "Last checked " + escape(format(backup.checked,true)) : "Waiting for first check"}</p>
+      ${details([
+        ["Latest run", backup.status],
+        ["Files verified", backup.files],
+        ["Last fully verified", backup.complete ? format(backup.complete,true) : "No verified backup yet"],
+      ])}
+      ${alerts(backup.issues)}
+    </section>` : ""}`;
+  warning.hidden = !issues.length;
+  warning.textContent = "";
   if (issues.length) {
-    warning.hidden = false;
-    warning.innerHTML = `<strong>Google services need attention</strong>
+    warning.innerHTML = `<strong>Portal services need attention</strong>
       <span>${escape(issues[0])}</span><button type="button" class="portal-link-button">View details</button>`;
     warning.querySelector("button").onclick = () => {
       panel.closest("details").open = true;
