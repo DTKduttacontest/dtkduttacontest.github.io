@@ -79,3 +79,24 @@
   .portal-brand small { font-size:.67rem; }
   .portal-task-item { padding:.85rem .75rem; gap:.55rem; }
 }
+
+/* Preparation actions stay visible beside the Studio entry on the dashboard. */
+#portal-preparation { flex:1 0 100%; min-width:0; }
+#portal-preparation[hidden] { display:none; }
+#portal-preparation p { color:var(--portal-muted); font-size:.9rem; }
+.portal-preparation-item {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:.35rem 1.2rem; text-align:left; width:100%; min-height:48px; padding:.85rem .25rem;
+  color:var(--portal-ink); background:none; border:0; border-top:1px solid var(--portal-line);
+  font:inherit; font-size:.96rem; line-height:1.4; cursor:pointer;
+}
+.portal-preparation-item span {
+  display:inline-flex; align-items:center; gap:.35rem; color:var(--portal-teal);
+  font-size:.87rem; font-weight:600;
+}
+.portal-preparation-item svg { width:16px; height:16px; }
+.portal-preparation-item:hover { background:var(--portal-teal-pale); }
+.portal-preparation-item:focus-visible { outline:2px solid var(--portal-teal); outline-offset:2px; }
+@media (max-width:640px) {
+  .portal-preparation-item { flex-direction:column; align-items:flex-start; }
+}

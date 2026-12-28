@@ -44,8 +44,9 @@ export function describeTask(item, subject, now = Date.now()) {
       detail = title + " · Lead designer";
       break;
     case "prepare":
-      action = "Upload " + (turn === 0 || turn >= 6 ? "the " : "") + stage(turn);
-      detail = title + " · Workbook Studio";
+      action = turn === 0 ? "Prepare the " + title + " questionnaire" :
+        "Prepare " + (turn >= 6 ? "the " : "") + stage(turn);
+      detail = turn === 0 ? "Open the proposal and copy the prompt" : title + " · Workbook Studio";
       break;
     case "peer":
       action = "Give feedback on " + (turn === 1 || turn >= 7 ? "the " : "") + stage(turn);
@@ -123,7 +124,7 @@ export function taskBell(host, {read, navigate, label, escape}) {
   const panel = get("#portal-task-panel"), status = get(".portal-task-status");
   const list = get(".portal-task-list"), retry = get(".portal-task-head button");
   let account = null, number = 0, rows = null, busy = false, last = 0, navigating = false;
-  let timer;
+  let timer, preparationPanel = null;
 
   function close(focus = false) {
     panel.hidden = true;
@@ -138,11 +139,48 @@ export function taskBell(host, {read, navigate, label, escape}) {
     badge.hidden = !count;
     badge.textContent = count ? String(count) : "";
   }
+  // The dashboard and bell share a single snapshot. Keep the full task for
+  // each button so a refresh cannot redirect a click to another proposal.
+  function showPreparation() {
+    if (!preparationPanel?.isConnected) { preparationPanel = null; return; }
+    const tasks = rows?.filter(t => t.kind === "prepare") || [];
+    const warning = status.textContent;
+    const html = [
+      warning ? `<p role="status">${escape(warning)}${busy ? "" : ' <button type="button" class="portal-link-button" data-retry-tasks>Refresh</button>'}</p>` : "",
+      ...tasks.map((task,index) => {
+        const {action} = describeTask(task);
+        const heading = task.turn === 0 ? action : task.title + " · " + action;
+        const hint = task.turn === 0 ? "Open proposal and prompt" : "Open workbook";
+        return `<button type="button" class="portal-preparation-item" data-prepare="${index}">
+          <strong>${escape(heading)}</strong><span>${hint} ${icon("arrow")}</span>
+        </button>`;
+      }),
+    ].join("");
+    const snapshot = JSON.stringify([warning,busy && !!warning,tasks]);
+    if (preparationPanel.snapshot === snapshot) return;
+    preparationPanel.snapshot = snapshot;
+    preparationPanel.hidden = !html;
+    preparationPanel.innerHTML = html;
+    preparationPanel.querySelector("[data-retry-tasks]")?.addEventListener("click", () => refresh(true));
+    preparationPanel.querySelectorAll("[data-prepare]").forEach((button, index) => {
+      button.addEventListener("click", () => {
+        if (button.isConnected) return visit(tasks[index]);
+      });
+    });
+  }
+  function attachPreparation(panel) {
+    preparationPanel = panel;
+    showPreparation();
+    if (panel && !busy && (!rows || Date.now()-last >= 3000)) void refresh(true);
+  }
   async function refresh(force = false) {
     if (!account || (!force && (busy || Date.now()-last < 3000))) return;
     const id = ++number;
     busy = true;
-    if (!rows) status.textContent = "Checking your tasks…";
+    if (!rows) {
+      status.textContent = "Checking your tasks…";
+      showPreparation();
+    }
     list.setAttribute("aria-busy","true");
     retry.classList.add("is-checking");
     const controller = new AbortController();
@@ -179,6 +217,7 @@ export function taskBell(host, {read, navigate, label, escape}) {
         busy = false;
         list.setAttribute("aria-busy","false");
         retry.classList.remove("is-checking");
+        showPreparation();
       }
     }
   }
@@ -186,6 +225,12 @@ export function taskBell(host, {read, navigate, label, escape}) {
     if (account === id) return;
     close();
     clearInterval(timer);
+    if (preparationPanel) {
+      preparationPanel.replaceChildren();
+      preparationPanel.hidden = true;
+      delete preparationPanel.snapshot;
+      preparationPanel = null;
+    }
     account = id;
     number++;
     rows = null;
@@ -203,14 +248,17 @@ export function taskBell(host, {read, navigate, label, escape}) {
   function open() {
     panel.hidden = false;
     toggle.setAttribute("aria-expanded","true");
-    void refresh();
+    // Opening the bell is an explicit request for the latest work.
+    void refresh(true);
   }
   toggle.addEventListener("click", () => panel.hidden ? open() : close());
   retry.addEventListener("click", () => refresh(true));
-  list.addEventListener("click", async event => {
+  list.addEventListener("click", event => {
     const button = event.target.closest("[data-task]");
-    const task = rows?.[button?.dataset.task];
-    if (!task || navigating) return;
+    return visit(rows?.[button?.dataset.task]);
+  });
+  async function visit(task) {
+    if (!task || !account || navigating) return;
     const owner = account;
     close(true);
     navigating = true;
@@ -225,7 +273,7 @@ export function taskBell(host, {read, navigate, label, escape}) {
       navigating = false;
       if (owner === account) void refresh(true);
     }
-  });
+  }
   document.addEventListener("pointerdown", e => { if (!panel.hidden && !host.contains(e.target)) close(); });
   document.addEventListener("focusin", e => { if (!panel.hidden && !host.contains(e.target)) close(); });
   host.addEventListener("keydown", e => {
@@ -241,5 +289,5 @@ export function taskBell(host, {read, navigate, label, escape}) {
   window.addEventListener("focus", () => refresh());
   window.addEventListener("pageshow", event => { if (event.persisted) void refresh(true); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) void refresh(); });
-  return {connect, refresh:() => refresh(true)};
+  return {connect, attachPreparation, refresh:() => refresh(true)};
 }

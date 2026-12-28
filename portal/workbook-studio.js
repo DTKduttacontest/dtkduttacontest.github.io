@@ -687,9 +687,11 @@ function identify(id){
  selected=eligible.find(x=>x.id===id)||eligible.find(x=>phase(x).owner===role)||eligible[0]||null;
 }
 function switcher(){
- const choices=visibleEntries();
+ const choices=visibleEntries().slice();
+ if(role==="super")choices.sort((a,b)=>Number(phase(b).owner==="super")-Number(phase(a).owner==="super"));
  const label=x=>{
   const p=phase(x);
+  if(role==="super"&&p.owner==="super")return p.heading;
   return p.owner==="done"?"Approved":x.owner===profile.id&&x.reviewers?.some(m=>m.status==="pending")?"Review request":
     p.owner===role?(p.owner==="mentor"&&clock()>dueAt(x,p.n)?"Past due":"Your turn"):p.owner==="mentor"?"With mentor":"With super mentor";
  };
@@ -728,6 +730,10 @@ function render(){
  $("mailstatus").hidden=!manager||mailReady;
  $("mode").hidden=false;
  $("super").hidden=!admin;
+ if(admin){
+  const toPrepare=entries.filter(x=>phase(x).owner==="super").length;
+  $("super").textContent=toPrepare?"Manage all ("+toPrepare+")":"Manage all";
+ }
  $("super").setAttribute("aria-pressed",String(!browsing&&manager));
  $("mentor").setAttribute("aria-pressed",String(!browsing&&!manager));
  const waiting=entries.filter(x=>x.owner===profile.id&&phase(x).owner!=="done").reduce((c,x)=>c+(x.reviewers||[]).filter(m=>m.status==="pending").length,0);

@@ -1,6 +1,6 @@
 import { preparePortalUpload, transferPdf } from "./upload-retry.js?v=mobile-1";
 import { finishRequest, waitForTransfer, waitingFor, showServices } from "./transfer-status.js?v=queue-1";
-import { taskBell } from "./pending-tasks.js?v=flowers-1";
+import { taskBell } from "./pending-tasks.js?v=prepare-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
 import { hasPdf, mountUploadControls } from "./upload-controls.js?v=pdf-1";
 import { showPortalPdf, closePortalPdf } from "./pdf-reader.js?v=mobile-1";
@@ -790,7 +790,7 @@ async function openWorkbookStudio(task = null) {
   document.querySelector("#sign-out").addEventListener("click", signOut);
   try {
     const [{ mountStudio }, { studioClient }] = await Promise.all([
-      import("./workbook-studio.js?v=tasks-1"),
+      import("./workbook-studio.js?v=prepare-1"),
       import("./workbook-client.js?v=studio-desk-1"),
       loadStudioStyles(),
     ]);
@@ -799,8 +799,8 @@ async function openWorkbookStudio(task = null) {
     let first = true;
     const showTask = await mountStudio(root, { profile, onBack, task, ...client,
       onData() {
-        // The initial load runs alongside the bell. Recheck after every Studio update.
-        if (!first && root.isConnected && state.profile === profile) void bell.refresh();
+        // A new proposal can arrive between the dashboard and the first Studio load.
+        if ((!first || profile.role === "admin") && root.isConnected && state.profile === profile) void bell.refresh();
         first = false;
       },
     });
@@ -959,6 +959,7 @@ function renderDashboard() {
   app.innerHTML = `<div class="portal-shell">${portalHeader()}${notice}<div id="transfer-list" class="portal-transfers" aria-live="polite"></div>${state.profile.role === "admin" ? `<div class="portal-service-warning" hidden></div>` : ""}${student ? studentDashboard() : mentorDashboard()}<p class="portal-footer-note">Only the student and approved staff can see a submitted PDF.</p></div>`;
   document.querySelector("#sign-out").addEventListener("click", signOut);
   document.querySelectorAll("[data-open-subject]").forEach((button) => button.addEventListener("click", () => openSubject(button.dataset.openSubject)));
+  if (state.profile.role === "admin") bell.attachPreparation(document.querySelector("#portal-preparation"));
   void readTransfers();
   if (!student) {
     document.querySelectorAll("[data-mentor-action]").forEach((button) => button.addEventListener("click", () => handleMentorAction(button.dataset.mentorAction)));
@@ -1005,9 +1006,10 @@ function mentorDashboard() {
     ${canDesignWorkbooks() ? `<section class="portal-panel portal-dashboard-toolbar portal-studio-entry" aria-labelledby="portal-studio-title">
       <div>
         <h2 id="portal-studio-title">Class 8 workbook studio</h2>
-        <p class="portal-muted portal-small">Propose a workbook, answer your questionnaire or review a draft.</p>
+        <p class="portal-muted portal-small">${state.profile.role === "admin" ? "Prepare questionnaires and drafts, or review a mentor’s proposal." : "Propose a workbook, answer your questionnaire or review a draft."}</p>
       </div>
       <a class="portal-button" href="?workbook=studio">Open workbook studio <span aria-hidden="true">→</span></a>
+      ${state.profile.role === "admin" ? '<div id="portal-preparation" role="region" aria-label="Pending workbook tasks" hidden></div>' : ""}
     </section>` : ""}
     <section aria-labelledby="subject-list-title">
       <div class="portal-dashboard-toolbar">
