@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="transfer-status.css?v=1" />
     <link rel="stylesheet" href="staff-mfa.css?v=1" />
     <link rel="stylesheet" href="pending-tasks.css?v=flowers-1" />
+    <link rel="stylesheet" href="help.css?v=1" />
   </head>
   <body>
     <a class="portal-skip-link" href="#portal-app">Skip to portal</a>
@@ -27,6 +28,7 @@
         <a href="../mentors.html">Mentors</a>
         <a href="../privacy/">Privacy policy</a>
       </nav>
+      <button type="button" data-portal-help aria-haspopup="dialog" disabled>Help</button>
       <div id="portal-tasks" hidden></div>
     </header>
 
@@ -38,11 +40,11 @@
     </main>
 
     <noscript>
-      <section class="portal-noscript">This portal needs JavaScript for secure sign-in and PDF submission.</section>
+      <section class="portal-noscript">This portal needs JavaScript for secure sign-in and PDF submission. <a href="mailto:dtkduttacontest@gmail.com">Email the contest for help</a>.</section>
     </noscript>
     <!-- Both browser bundles load from this site before the module starts. -->
     <script defer src="./vendor/supabase-2.120.1/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
     <script defer src="./vendor/tus-4.3.1/tus.min.js" integrity="sha384-UlHjK3F7TCQCEUpnoa1ohMbP2oaWB3Aypv4gMo511vaZ86uUZ0Zv7UzZ0J1zRUT1" crossorigin="anonymous"></script>
-    <script type="module" src="app.js?v=mobile-1"></script>
+    <script type="module" src="app.js?v=help-1"></script>
   </body>
 </html>

@@ -616,7 +616,79 @@ function renderPendingMentor({ approvalEmailSent = true } = {}) {
 let bootVersion = 0;
 let verifiedStaff = null;
 
+// Use fixed, coarse labels. Never attach the current URL, file names, device
+// identifiers or the contents of a workbook to a support request.
+function helpContext() {
+  const p = state.profile;
+  const signedIn = Boolean(p?.id && state.user?.id === p.id &&
+    (p.role === "student" || (verifiedStaff === p.id && canDesignWorkbooks(p))));
+  const isAdmin = signedIn && p.role === "admin";
+  const page = !signedIn ? "Sign in" : app.querySelector("#workbook-studio") ? "Workbook Studio"
+    : state.openSubject ? "Workbook and feedback" : "Dashboard";
+  const device = window.innerWidth <= 600 ? "Phone" : window.innerWidth <= 1024 ? "Tablet" : "Computer";
+  return { signedIn, isAdmin, page, device, openReports: isAdmin && new URLSearchParams(location.search).get("support") === "reports" };
+}
+
+async function helpRequest(name, params = {}) {
+  const identity = state.user?.id;
+  const submitting = name === "submit_portal_problem";
+  const allowed = () => state.user?.id === identity && (submitting ? helpContext().signedIn : helpContext().isAdmin);
+  if (!supabase || !allowed()) throw Error("Sign in again to continue.");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  let result;
+  try {
+    result = await supabase.rpc(name, params).abortSignal(controller.signal);
+  } catch {
+    result = null;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!allowed()) throw Error("Your session has changed. Sign in again.");
+  if (!result || result.error || (name === "portal_open_problems" ? !Array.isArray(result.data) : result.data !== true)) {
+    const code = result?.error?.code;
+    if (code === "P1301") throw Error("Wait one minute before sending another report.");
+    if (code === "P1302") throw Error("You’ve reached three reports in 24 hours. You can still email the contest.");
+    if (code === "42501") throw Error("Sign in again to continue.");
+    throw Error(submitting ? "We couldn’t confirm receipt. Check your connection and try again or email the contest."
+      : "Couldn’t check the reports. Please try again.");
+  }
+  return result.data;
+}
+
+// Help loads independently so it cannot block portal sign-in.
+let supportPanel;
+const helpTrigger = document.querySelector("[data-portal-help]");
+const helpReady = helpTrigger && import("./help.js?v=1").then(({ mountHelp }) => {
+  supportPanel = mountHelp({
+    getContext: helpContext,
+    submit: ({category, message, page, device}) => helpRequest("submit_portal_problem", {
+      p_category: category, p_message: message, p_page: page, p_device: device,
+    }),
+    loadReports: () => helpRequest("portal_open_problems"),
+    resolveReport: id => helpRequest("resolve_portal_problem", { p_id: id }),
+  });
+  helpTrigger.disabled = false;
+  return supportPanel;
+}).catch(() => {
+  helpTrigger.disabled = false;
+  helpTrigger.textContent = "Email for help";
+  helpTrigger.removeAttribute("aria-haspopup");
+  helpTrigger.onclick = () => { window.location.href = "mailto:dtkduttacontest@gmail.com"; };
+});
+
+async function openLinkedReports(version) {
+  if (!helpContext().openReports) return;
+  const panel = await helpReady;
+  if (!panel || version !== bootVersion || !helpContext().openReports) return;
+  panel.open();
+  const url = new URL(location.href);
+  url.searchParams.delete("support");
+  history.replaceState(history.state, "", url);
+}
+
 function clearWorkspace() {
+  supportPanel?.close();
   ++bootVersion;
   verifiedStaff = null;
   bell.connect(null);
@@ -645,6 +717,7 @@ async function checkStaffSignIn(version, recovery) {
 }
 
 async function bootAuthenticated({ recovery = false } = {}) {
+  supportPanel?.close();
   const version = ++bootVersion;
   verifiedStaff = null;
   bell.connect(null);
@@ -682,6 +755,7 @@ async function bootAuthenticated({ recovery = false } = {}) {
     return openWorkbookStudio();
   }
   await loadDashboard();
+  await openLinkedReports(version);
 }
 
 let studioStyles;
