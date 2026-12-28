@@ -1,3 +1,4 @@
+import { preparePortalUpload, transferPdf } from "./upload-retry.js?v=1";
 import { finishRequest, waitForTransfer, waitingFor, showServices } from "./transfer-status.js?v=queue-1";
 import { staffStep, showStaffStep } from "./staff-mfa.js?v=1";
 import { taskBell } from "./pending-tasks.js?v=flowers-1";
@@ -1180,7 +1181,7 @@ function studentSubmissionPanel() {
         <label for="student-pdf">One PDF scan, up to 25 MB</label>
         <p class="portal-small portal-muted">For a faster upload, aim for 5 MB or less. Make sure each page is easy to read.</p>
         <details class="portal-small portal-muted"><summary>Upload limits</summary>
-          Up to 12 PDFs or 100 MB in 24 hours, including pending uploads. You can start six uploads in ten minutes and submit the same workbook three times in an hour. Finish pending uploads before starting more than three at once. Retrying a saved upload uses the same slot.
+          Up to 12 PDFs or 100 MB in 24 hours, including pending uploads. You can start six uploads in ten minutes and submit the same workbook three times in an hour. Finish pending uploads before starting more than three at once. If interrupted, try the same PDF with the same name within two hours of starting. It will use the same slot while this workbook is current.
         </details>
         <input id="student-pdf" name="pdf" type="file" accept="application/pdf,.pdf" required />
         <p id="student-file-name" class="portal-file-name"></p>
@@ -1245,6 +1246,8 @@ function bindSubjectActions(subject) {
   const fileInput = document.querySelector("#student-pdf");
   if (fileInput) {
     fileInput.addEventListener("change", () => {
+      document.querySelector("#student-upload-form button[type=submit]").textContent = "Submit PDF";
+      setMessage(document.querySelector("#student-upload-message"), "");
       document.querySelector("#student-file-name").textContent = fileInput.files?.[0] ? `${fileInput.files[0].name} (${formatBytes(fileInput.files[0].size)})` : "No file selected.";
     });
     document.querySelector("#student-upload-form").addEventListener("submit", (event) => submitPortalPdf(event, subject, true));
@@ -1471,16 +1474,19 @@ async function submitPortalPdf(event, subject, student) {
   const panel = document.querySelector("#transfer-list");
   if (form.querySelector("button[type=submit]").disabled) return;
   if (!file) return setMessage(message, "Choose a PDF first.", "error");
-  let pending;
+  let pending, interrupted = false;
   blockTransfer(form, true);
   try {
     const validation = await validatePdf(file);
     if (validation) return setMessage(message, validation, "error");
     if (!form.isConnected || profile !== state.profile) return;
+    setMessage(message, "Checking your PDF…");
+    const identity = await preparePortalUpload(file, student);
+    if (!form.isConnected || profile !== state.profile) return;
     progress.classList.add("active");
     setMessage(message, "Preparing your upload…");
     const started = await waitForTransfer([`start-${kind}-upload`, {
-      subject_slug: subject.slug, original_filename:file.name, byte_size:file.size, mime_type:file.type || "application/pdf",
+      subject_slug: subject.slug, original_filename:file.name, byte_size:file.size, mime_type:file.type || "application/pdf", ...identity,
     }], {
       invoke:invokeFunction,
       active:() => form.isConnected && profile === state.profile,
@@ -1489,8 +1495,16 @@ async function submitPortalPdf(event, subject, student) {
     if (profile !== state.profile || !form.isConnected) return;
     const id = student ? started?.submission_id : started?.workbook_version_id;
     if (!started?.staging_path || !id) throw Error("The upload could not start. Please try again.");
-    setMessage(message, "Uploading your PDF…");
-    await putStagingPdf(started.staging_path, file, percent => updateProgress(progress, percent));
+    const staged = student && started.already_staged === true;
+    if (!staged) setMessage(message, "Uploading your PDF…");
+    try {
+      await putStagingPdf(started.staging_path, file, percent => updateProgress(progress, percent), identity.upload_key, staged);
+    } catch {
+      interrupted = student;
+      throw Error(student
+        ? "Upload interrupted. Check your connection and choose Retry upload. If you reopen this page, select the same PDF with the same name."
+        : "The PDF upload was interrupted. Check your connection and try again.");
+    }
     if (profile !== state.profile || !form.isConnected) return;
     pending = {id, kind, name:file.name, subject:subject.slug};
     panel.dataset.local = "true";
@@ -1509,7 +1523,11 @@ async function submitPortalPdf(event, subject, student) {
     }
   } finally {
     progress.classList.remove("active");
-    if (form.isConnected) blockTransfer(form, false);
+    if (form.isConnected) {
+      blockTransfer(form, false);
+      if (interrupted) form.querySelector("button[type=submit]").textContent = "Retry upload";
+      else if (student && pending) form.querySelector("button[type=submit]").textContent = "Submit PDF";
+    }
   }
 }
 
@@ -1522,45 +1540,17 @@ async function validatePdf(file) {
   return "";
 }
 
-async function putStagingPdf(stagingPath, file, onProgress) {
+async function putStagingPdf(stagingPath, file, onProgress, fileKey, alreadyStaged = false) {
   if (!stagingPath || !state.session) throw new Error("The secure upload session could not be started. Please try again.");
-
-  // Supabase recommends its resumable TUS route for files above 6 MB and for
-  // unreliable connections. This keeps the student/mentor side resumable too;
-  // the later Google Drive transfer happens only from the secure server.
-  const tus = window.tus;
-  if (!tus?.Upload) throw new Error("The secure upload component could not be loaded. Refresh the page and try again.");
   const projectHost = new URL(PORTAL_CONFIG.supabaseUrl).hostname.replace(".supabase.co", ".storage.supabase.co");
-  const endpoint = `https://${projectHost}/storage/v1/upload/resumable`;
-  onProgress(3);
-
-  await new Promise((resolve, reject) => {
-    const upload = new tus.Upload(file, {
-      endpoint,
-      retryDelays: [0, 3000, 5000, 10000, 20000],
-      headers: {
-        authorization: `Bearer ${state.session.access_token}`,
-        apikey: PORTAL_CONFIG.supabaseAnonKey,
-        "x-upsert": "false",
-      },
-      uploadDataDuringCreation: true,
-      removeFingerprintOnSuccess: true,
-      chunkSize: 6 * 1024 * 1024,
-      allowedMetaFields: ["bucketName", "objectName", "contentType", "cacheControl"],
-      metadata: {
-        bucketName: "portal-staging",
-        objectName: stagingPath,
-        contentType: "application/pdf",
-        cacheControl: "0",
-      },
-      onError: (uploadError) => reject(new Error(uploadError?.message || "The secure upload was interrupted. Please try again.")),
-      onProgress: (uploaded, total) => onProgress(3 + Math.round((uploaded / total) * 69)),
-      onSuccess: () => {
-        onProgress(72);
-        resolve();
-      },
-    });
-    upload.start();
+  return transferPdf({
+    endpoint: `https://${projectHost}/storage/v1/upload/resumable`,
+    stagingPath, file, fileKey, onProgress, alreadyStaged,
+    headers: {
+      authorization: `Bearer ${state.session.access_token}`,
+      apikey: PORTAL_CONFIG.supabaseAnonKey,
+      "x-upsert": "false",
+    },
   });
 }
 

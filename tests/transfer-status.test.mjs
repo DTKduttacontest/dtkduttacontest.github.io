@@ -119,7 +119,7 @@ for (const student of [true,false]) test((student?"student":"mentor")+" can reco
   const panel={isConnected:true,dataset:{},querySelectorAll:()=>[retry],querySelector:()=>message,scrollIntoView(){}};
   const document={querySelector:s=>s==="#transfer-list"?panel:s==="[data-open-subject]"?null:form,querySelectorAll:()=>[retry]};
   const ctx={state,document,finishRequest,waitingFor,waitForTransfer,subjectBySlug:()=>({label:"History"}),escapeHtml:String,formatDate:String,
-    humanError:String,validatePdf:async()=>"",setFormBusy:(_,v)=>submit.disabled=v,setMessage:(el,m)=>el.textContent=m,
+    humanError:String,validatePdf:async()=>"",preparePortalUpload:async()=>({}),setFormBusy:(_,v)=>submit.disabled=v,setMessage:(el,m)=>el.textContent=m,
     putStagingPdf:async()=>calls.push("TUS"),bell:{refresh(){}},loadDashboard:async()=>{form.isConnected=false;panel.isConnected=false;},
     invokeFunction:async(name,body)=>{
       calls.push(name);
@@ -232,7 +232,7 @@ for (const kind of ["submission","workbook"]) {
     const panel={isConnected:true,dataset:{}};
     const form={isConnected:true,querySelector:s=>s.includes("progress")?progress:s.includes("button")?button:s.includes("message")?message:input};
     const document={querySelector:s=>s==="#transfer-list"?panel:null,querySelectorAll:()=>[]};
-    const ctx={state,document,finishRequest,validatePdf:async()=>"",setFormBusy:(_,busy)=>button.disabled=busy,
+    const ctx={state,document,finishRequest,validatePdf:async()=>"",preparePortalUpload:async()=>({}),setFormBusy:(_,busy)=>button.disabled=busy,
       setMessage:(_,text)=>messages.push(text),bell:{refresh(){}},loadDashboard:async()=>{form.isConnected=false;panel.isConnected=false;},
       waitForTransfer:(req,opt)=>waitForTransfer(req,{...opt,sleep:async()=>{}}),
       putStagingPdf:async(path,body)=>{assert.equal(path,"private");assert.equal(body,file);calls.push("TUS");},
