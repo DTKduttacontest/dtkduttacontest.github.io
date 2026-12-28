@@ -4,7 +4,7 @@ import { staffStep, showStaffStep } from "./staff-mfa.js?v=1";
 import { taskBell } from "./pending-tasks.js?v=flowers-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
 import { hasPdf, mountUploadControls } from "./upload-controls.js?v=pdf-1";
-import { showPortalPdf, closePortalPdf } from "./pdf-reader.js?v=pdf-1";
+import { showPortalPdf, closePortalPdf } from "./pdf-reader.js?v=local-libs-1";
 
 const INDEPENDENT = "Independent participant";
 const SCHOOLS = [
@@ -1718,7 +1718,7 @@ async function initialize() {
   });
   const recoveryLink = /(?:^|[&#])type=recovery(?:&|$)/.test(window.location.hash);
   try {
-    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.120.1");
+    const { createClient } = window.supabase;
     supabase = createClient(PORTAL_CONFIG.supabaseUrl, PORTAL_CONFIG.supabaseAnonKey);
   } catch {
     portalAvailable = false;

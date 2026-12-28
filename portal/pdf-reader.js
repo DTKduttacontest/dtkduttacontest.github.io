@@ -2,10 +2,11 @@ import { CHUNK, createPdfSource, PdfError } from "./pdf-source.js?v=pdf-1";
 
 // The public homepage embeds a public report. Here the worker receives only
 // the bytes which the signed-in user can read. It never sees a URL or token.
-const assets = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
+// Resolve from this module for the main thread and the PDF worker alike.
+const assets = new URL("./vendor/pdfjs-6.5.438/", import.meta.url).href;
 async function loadLibrary() {
-  const lib = await import(assets + "legacy/build/pdf.min.mjs");
-  lib.GlobalWorkerOptions.workerSrc = assets + "legacy/build/pdf.worker.min.mjs";
+  const lib = await import(assets + "pdf.min.mjs");
+  lib.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.min.mjs";
   return lib;
 }
 

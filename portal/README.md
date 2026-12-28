@@ -17,6 +17,14 @@ The anon key is designed to be public. Never put a Supabase service-role key,
 Google OAuth secret or refresh token, Apps Script relay secret, or approval-code
 pepper in this repository or in `portal-config.js`.
 
+## School networks
+
+For the hosted portal, allow HTTPS to `dtkduttacontest.github.io` for the site, `nkxfrjmutoqlcqxubctr.supabase.co` for sign-in, records and file requests, and `nkxfrjmutoqlcqxubctr.storage.supabase.co` for resumable uploads. Students need access to email for confirmation and password recovery. The portal still needs an internet connection.
+
+The login and upload scripts are served from `portal/vendor/`. PDF.js and its worker, fonts, character maps, colour profiles and decoders load from the same site when a PDF is opened. No separate JavaScript CDN needs to be allowed.
+
+When updating a library, verify the package archive against the npm registry integrity value, keep the browser files and their licenses together in a new versioned directory, and refresh `vendor/integrity.json`. Update the script paths and integrity attributes in `index.html`, or the PDF asset directory in `pdf-reader.js`. Update the affected module URLs to avoid stale browser caches. Run `node --test tests/portal-hosting.test.mjs` from the repository root with Node 24. Check that Pages serves both PDF modules as JavaScript and that a sample PDF opens.
+
 ## Staff sign-in
 
 Approved mentors and the super mentor use an authenticator app. Students
