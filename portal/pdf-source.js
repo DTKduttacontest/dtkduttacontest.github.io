@@ -8,7 +8,7 @@ const incomplete = "Only part of the PDF arrived. Check your connection and try 
 export class PdfError extends Error {}
 
 export function createPdfSource({ url, auth, userId, apiKey, size, signal = new AbortController().signal,
-  fetcher = fetch, onProgress = () => {} }) {
+  fetcher = fetch, onProgress = () => {}, onActivity = () => {} }) {
   let length = Number(size) || 0;
   if (!Number.isSafeInteger(length) || length < 0 || length > MAX_PDF) throw new PdfError(incomplete);
   let whole, refresh, completed = 0;
@@ -69,30 +69,40 @@ export function createPdfSource({ url, auth, userId, apiKey, size, signal = new 
         if (status === 206 && (!(partial || resume) || response.headers.get("Content-Range") !== "bytes " + first + "-" + (end - 1) + "/" + length)) {
           throw new PdfError(incomplete);
         }
+        const expected = status === 206 ? end - start : length;
         let bytes;
-        if (!partial && response.body?.getReader) {
-          if (status === 200) {
+        if (response.body?.getReader) {
+          // Ranges retry from the start of the block. Only a resumed direct
+          // download keeps the segments from the previous request.
+          if (partial || status === 200) {
             segments.length = 0;
             received = 0;
           }
           const reader = response.body.getReader();
+          heartbeat();
           for (;;) {
-            heartbeat();
             const { value, done } = await reader.read();
             check();
             if (done) break;
+            if (!value.byteLength) continue;
+            heartbeat();
             received += value.byteLength;
-            if (received > (length || MAX_PDF)) throw new PdfError(incomplete);
+            if (received > (expected || MAX_PDF)) throw new PdfError(incomplete);
             segments.push(value);
-            onProgress(received, length);
+            // Blocks may arrive concurrently. Report activity immediately
+            // but count a block toward file progress only after validation.
+            onActivity();
+            if (!partial) onProgress(received, length);
           }
-          if (!received || (length && received !== length)) throw new Error("Incomplete PDF");
+          if (!received || (expected && received !== expected)) throw new Error("Incomplete PDF");
           bytes = new Uint8Array(await new Blob(segments).arrayBuffer());
         } else {
           bytes = new Uint8Array(await response.arrayBuffer());
+          check();
+          if (bytes.length) onActivity();
         }
         check();
-        if (!bytes.length || bytes.length > MAX_PDF || (length && bytes.length !== (status === 206 ? end - start : length))) {
+        if (!bytes.length || bytes.length > MAX_PDF || (expected && bytes.length !== expected)) {
           throw new Error("Incomplete PDF");
         }
         if (status === 200 || !start) {

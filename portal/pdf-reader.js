@@ -1,4 +1,4 @@
-import { CHUNK, createPdfSource, PdfError } from "./pdf-source.js?v=pdf-1";
+import { CHUNK, createPdfSource, PdfError } from "./pdf-source.js?v=mobile-1";
 
 // The public homepage embeds a public report. Here the worker receives only
 // the bytes which the signed-in user can read. It never sees a URL or token.
@@ -96,8 +96,20 @@ export function showPortalPdf({ title, filename, downloadOnly = false, library =
     }
     else status.textContent = "Loading page " + page + "…";
   }
-  function destroyPreview() {
+  // A slow transfer can outlast a fixed deadline. Allow a cold worker
+  // to start, then renew this guard on every nonempty network chunk.
+  function stopWatch() {
     clearTimeout(deadline);
+    deadline = undefined;
+  }
+  function watchPreview() {
+    stopWatch();
+    deadline = setTimeout(() => fail(new PdfError(
+      "The preview stopped responding. Check your connection and try again, or download the PDF."
+    ), "preview"), 90000);
+  }
+  function destroyPreview() {
+    stopWatch();
     job++;
     attempt++;
     rendering?.cancel();
@@ -129,7 +141,11 @@ export function showPortalPdf({ title, filename, downloadOnly = false, library =
   });
   if (modal.showModal) modal.showModal();
   else modal.setAttribute("open", "");
-  source = createPdfSource({ ...settings, signal: abort.signal, onProgress: progress });
+  source = createPdfSource({ ...settings, signal: abort.signal, onProgress: progress,
+    onActivity() {
+      if (deadline !== undefined && !closed) watchPreview();
+    },
+  });
 
   function fail(err, mode) {
     if (closed) return;
@@ -185,6 +201,7 @@ export function showPortalPdf({ title, filename, downloadOnly = false, library =
     el("[data-in]").disabled = zoom >= 3;
     el("[data-fit]").textContent = Math.round(zoom * 100) + "%";
   }
+  let displayedPage = 0;
   async function draw() {
     if (!pdf || closed) return;
     const own = ++job;
@@ -194,8 +211,7 @@ export function showPortalPdf({ title, filename, downloadOnly = false, library =
     controls();
     canvas.style.visibility = "hidden";
     if (!downloading) notice("Loading page " + page + "…", true);
-    clearTimeout(deadline);
-    deadline = setTimeout(() => fail(new Error(), "preview"), 50000);
+    watchPreview();
     try {
       if (prior) await prior.promise.catch(() => {});
       if (own !== job) return;
@@ -207,6 +223,11 @@ export function showPortalPdf({ title, filename, downloadOnly = false, library =
       // Bound the backing store even when zooming on a high-DPI phone.
       const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(5000000 / (width * height)), 4096 / Math.max(width, height));
       const view = current.getViewport({ scale: width * ratio / normal.width });
+      // Keep the same place in a long scan after zoom or rotation.
+      // A new page always starts at its top left.
+      const samePage = displayedPage === page;
+      const top = samePage && canvas.clientHeight ? sheet.scrollTop / canvas.clientHeight : 0;
+      const left = samePage && canvas.clientWidth ? sheet.scrollLeft / canvas.clientWidth : 0;
       canvas.width = Math.ceil(view.width);
       canvas.height = Math.ceil(view.height);
       canvas.style.width = width + "px";
@@ -215,11 +236,13 @@ export function showPortalPdf({ title, filename, downloadOnly = false, library =
       rendering = current.render({ canvas, canvasContext: canvas.getContext("2d"), viewport: view });
       await rendering.promise;
       if (own !== job) return;
-      clearTimeout(deadline);
+      stopWatch();
       rendering = null;
       current.cleanup();
       rendered = true;
-      sheet.scrollTop = sheet.scrollLeft = 0;
+      displayedPage = page;
+      sheet.scrollTop = top * canvas.clientHeight;
+      sheet.scrollLeft = left * canvas.clientWidth;
       canvas.style.visibility = "visible";
       if (!downloading) notice(url ? "PDF ready to save." : "");
     } catch (err) {
@@ -253,14 +276,15 @@ export function showPortalPdf({ title, filename, downloadOnly = false, library =
     notice("Opening preview…", true);
     const id = ++attempt;
     const problem = err => { if (id === attempt) fail(err, "preview"); };
-    deadline = setTimeout(() => problem(new Error()), 45000);
+    watchPreview();
     try {
       const lib = library();
-      // The first section and cross-reference table can load in parallel.
-      // A PDF with many pages often has its index at the very end.
+      // Start the file while loading PDF.js. Wait for the first response
+      // before prefetching the index so a proxy ignoring Range sends just one copy.
       if (source.size > CHUNK) {
-        source.read(0, CHUNK).catch(problem);
-        source.read(source.size - 1, source.size).catch(() => {});
+        source.read(0, CHUNK).then(() => {
+          if (!closed && id === attempt) source.read(source.size - 1, source.size).catch(() => {});
+        }, problem);
       } else source.all().catch(problem);
       const libraryReady = await lib;
       if (closed || id !== attempt) return;
@@ -269,7 +293,7 @@ export function showPortalPdf({ title, filename, downloadOnly = false, library =
         else loading = task;
       });
       if (closed || id !== attempt) return;
-      clearTimeout(deadline);
+      stopWatch();
       pdf = doc;
       page = Math.min(page, doc.numPages);
       el("[data-total]").textContent = String(doc.numPages);

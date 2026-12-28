@@ -91,6 +91,9 @@ a { color: inherit; }
 .portal-form-message { min-height: 1.25rem; margin: .8rem 0 0; color: var(--portal-muted); font-size: .84rem; line-height: 1.45; }
 .portal-form-message.portal-error { color: var(--portal-red); }
 .portal-form-message.portal-success { color: #25715e; }
+.portal-subject-page .portal-form-message.portal-success {
+  padding: .85rem 1rem; font-weight: 700; background: var(--portal-teal-pale); border-radius: .6rem;
+}
 
 #sign-up-form { container-type: inline-size; }
 @container (max-width: 22rem) {
@@ -113,7 +116,7 @@ a { color: inherit; }
 .portal-admin-tools summary:focus-visible, .portal-panel summary:focus-visible, .portal-flowers summary:focus-visible {
   outline: 2px solid var(--portal-teal); outline-offset: 3px;
 }
-.portal-button:disabled { cursor: not-allowed; opacity: .55; }
+.portal-button:disabled, .portal-back-link:disabled { cursor: not-allowed; opacity: .55; }
 .portal-button.portal-secondary { color: var(--portal-indigo-dark); border-color: #bdcad5; background: #fff; }
 .portal-button.portal-secondary:hover:not(:disabled) { background: #f4f6fb; box-shadow: none; }
 .portal-button.portal-danger { background: var(--portal-red); }
@@ -263,6 +266,7 @@ a { color: inherit; }
 @media (max-width: 920px) {
   .portal-landing, .portal-subject-page { grid-template-columns: minmax(0,1fr); }
   .portal-landing-intro { padding-top: .5rem; }
+  .portal-landing > .portal-auth-card { grid-row: 1; min-width: 0; }
 }
 @media (max-width: 700px) {
   .portal-site-bar { align-items: flex-start; flex-direction: column; gap: .8rem; padding: 1rem; }
@@ -279,6 +283,14 @@ a { color: inherit; }
   .portal-admin-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
+  .portal-auth-heading { padding: 1rem 1rem .85rem; }
+  .portal-auth-tabs { margin: .75rem .9rem 0; }
+  .portal-auth-tabs button { min-height: 44px; font-size: .9rem; padding: .5rem .15rem; }
+  .portal-auth-card .portal-form { padding: 1rem; }
+  .portal-auth-card .portal-field { min-width: 0; }
+  .portal-auth-card .portal-field :is(input,select,textarea) { min-width: 0; font-size: 1rem; }
+  .portal-upload-drop input::file-selector-button { min-height: 44px; }
+  .portal-form-message { scroll-margin: 1rem; }
   .portal-subject-grid { grid-template-columns: minmax(0,1fr); gap: .55rem; }
   .portal-subject-card { gap: .1rem .8rem; padding: .82rem .9rem; }
   .portal-subject-icon { align-self: center; }

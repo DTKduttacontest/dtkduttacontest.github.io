@@ -1,10 +1,10 @@
-import { preparePortalUpload, transferPdf } from "./upload-retry.js?v=1";
+import { preparePortalUpload, transferPdf } from "./upload-retry.js?v=mobile-1";
 import { finishRequest, waitForTransfer, waitingFor, showServices } from "./transfer-status.js?v=queue-1";
 import { staffStep, showStaffStep } from "./staff-mfa.js?v=1";
 import { taskBell } from "./pending-tasks.js?v=flowers-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
 import { hasPdf, mountUploadControls } from "./upload-controls.js?v=pdf-1";
-import { showPortalPdf, closePortalPdf } from "./pdf-reader.js?v=local-libs-1";
+import { showPortalPdf, closePortalPdf } from "./pdf-reader.js?v=mobile-1";
 
 const INDEPENDENT = "Independent participant";
 const SCHOOLS = [
@@ -663,7 +663,7 @@ async function bootAuthenticated({ recovery = false } = {}) {
   }
   const { data: profile, error } = await supabase.from("profiles").select("*").eq("id", session.user.id).maybeSingle();
   if (version !== bootVersion || state.user?.id !== session.user.id) return;
-  if (error) return renderLanding(humanError(error.message), "error");
+  if (error) return renderErrorPage(humanError(error.message));
   if (!profile) {
     await completeProfile(profileDataFromMetadata(session.user));
     return;
@@ -1185,7 +1185,7 @@ function studentSubmissionPanel() {
         </details>
         <input id="student-pdf" name="pdf" type="file" accept="application/pdf,.pdf" required />
         <p id="student-file-name" class="portal-file-name"></p>
-        <div class="portal-progress" id="student-progress" aria-label="Upload progress"><span></span></div>
+        <div class="portal-progress" id="student-progress" role="progressbar" aria-label="Upload progress"><span></span></div>
       </div>
       <div class="portal-button-row"><button class="portal-button" type="submit">Submit PDF</button></div>
       <p id="student-upload-message" class="portal-form-message" role="status"></p>
@@ -1203,7 +1203,7 @@ function mentorSubjectPanel(template) {
           <label for="workbook-pdf">Choose a workbook PDF</label>
           <input id="workbook-pdf" name="pdf" type="file" accept="application/pdf,.pdf" required />
           <p id="workbook-file-name" class="portal-file-name"></p>
-          <div class="portal-progress" id="workbook-progress"><span></span></div>
+          <div class="portal-progress" id="workbook-progress" role="progressbar" aria-label="Upload progress"><span></span></div>
         </div>
         <div class="portal-button-row"><button class="portal-button" type="submit">${template ? "Upload new version" : "Upload workbook"}</button></div>
         <p id="workbook-upload-message" class="portal-form-message" role="status"></p>
@@ -1343,7 +1343,7 @@ async function loadComments(submissionId) {
 
 async function postComment(event) {
   event.preventDefault();
-  if (!state.selectedSubmission) return;
+  if (!state.selectedSubmission || event.currentTarget.querySelector("button[type=submit]").disabled) return;
   const form = event.currentTarget;
   const body = String(new FormData(form).get("body") || "").trim();
   const message = document.querySelector("#comment-message");
@@ -1415,7 +1415,7 @@ function drawTransfers(panel, profile, subject, items) {
     const item = items[Number(button.dataset.transfer)];
     if (!subject) return openSubject(item.subject);
     const form = document.querySelector(profile.role === "student" ? "#student-upload-form" : "#workbook-upload-form");
-    if (!form || form.querySelector("button[type=submit]").disabled) return;
+    if (!form || form.querySelector("button[type=submit]").disabled || document.querySelector("#comment-form button[type=submit]:disabled")) return;
     const message = panel.querySelector("[role=status]");
     setMessage(message, "Checking your saved PDF…");
     blockTransfer(form, true);
@@ -1432,7 +1432,10 @@ function drawTransfers(panel, profile, subject, items) {
 function blockTransfer(form, busy) {
   setFormBusy(form, busy, "Saving…");
   form.querySelector('input[type="file"]').disabled = busy;
-  document.querySelectorAll("#transfer-list button").forEach(button => button.disabled = busy);
+  // Replacing this form before the final acknowledgement can leave the
+  // file in temporary storage with no submission for the student.
+  document.querySelectorAll("#transfer-list button, #back-dashboard, #comment-form button[type=submit], [data-mark-reviewed]")
+    .forEach(button => button.disabled = busy);
 }
 
 function saveError(error) {
@@ -1459,6 +1462,7 @@ async function finishTransfer(item, profile, panel, message) {
     if (message) {
       setMessage(message, data.already_saved ? "This PDF was already saved." :
         item.kind === "submission" ? "Your PDF has been submitted." : "The workbook has been published.", "success");
+      message.scrollIntoView({block:"center"});
     }
   }
 }
@@ -1473,6 +1477,9 @@ async function submitPortalPdf(event, subject, student) {
   const progress = form.querySelector(`#${prefix}-progress`);
   const panel = document.querySelector("#transfer-list");
   if (form.querySelector("button[type=submit]").disabled) return;
+  if (document.querySelector("#comment-form button[type=submit]:disabled")) {
+    return setMessage(message, "Wait for your comment to finish posting, then try again.", "error");
+  }
   if (!file) return setMessage(message, "Choose a PDF first.", "error");
   let pending, interrupted = false;
   blockTransfer(form, true);
@@ -1483,6 +1490,7 @@ async function submitPortalPdf(event, subject, student) {
     setMessage(message, "Checking your PDF…");
     const identity = await preparePortalUpload(file, student);
     if (!form.isConnected || profile !== state.profile) return;
+    updateProgress(progress, 0);
     progress.classList.add("active");
     setMessage(message, "Preparing your upload…");
     const started = await waitForTransfer([`start-${kind}-upload`, {
@@ -1496,7 +1504,7 @@ async function submitPortalPdf(event, subject, student) {
     const id = student ? started?.submission_id : started?.workbook_version_id;
     if (!started?.staging_path || !id) throw Error("The upload could not start. Please try again.");
     const staged = student && started.already_staged === true;
-    if (!staged) setMessage(message, "Uploading your PDF…");
+    if (!staged) setMessage(message, "Uploading your PDF… Keep this page open until the save is confirmed.");
     try {
       await putStagingPdf(started.staging_path, file, percent => updateProgress(progress, percent), identity.upload_key, staged);
     } catch {
@@ -1508,6 +1516,7 @@ async function submitPortalPdf(event, subject, student) {
     if (profile !== state.profile || !form.isConnected) return;
     pending = {id, kind, name:file.name, subject:subject.slug};
     panel.dataset.local = "true";
+    updateProgress(progress, 85);
     setMessage(message,"PDF received. Confirming the save…");
     await finishTransfer(pending, profile, panel, message);
   } catch (error) {
@@ -1523,6 +1532,7 @@ async function submitPortalPdf(event, subject, student) {
     }
   } finally {
     progress.classList.remove("active");
+    if (form.isConnected && !pending && message.textContent) message.scrollIntoView({block:"nearest"});
     if (form.isConnected) {
       blockTransfer(form, false);
       if (interrupted) form.querySelector("button[type=submit]").textContent = "Retry upload";
@@ -1555,7 +1565,9 @@ async function putStagingPdf(stagingPath, file, onProgress, fileKey, alreadyStag
 }
 
 function updateProgress(container, percent) {
-  container.querySelector("span").style.width = `${Math.max(0, Math.min(percent, 100))}%`;
+  const value = Math.max(0, Math.min(percent, 100));
+  container.querySelector("span").style.width = value + "%";
+  container.setAttribute("aria-valuenow", String(value));
 }
 
 function pdfActions(kind, row) {
@@ -1690,6 +1702,9 @@ function formatBytes(bytes) {
 
 function humanError(message = "") {
   const lower = String(message).toLowerCase();
+  if (/failed to fetch|networkerror|network request failed|failed to send a request|load failed|timed out|offline|timeout/.test(lower)) {
+    return "We couldn’t reach the portal. Check your internet connection and try again.";
+  }
   if (lower.includes("email not confirmed")) return "Check your email and open the verification link before signing in.";
   if (lower.includes("invalid login")) return "That email address or password was not recognised.";
   if (lower.includes("already registered")) return "An account already exists for this email address. Sign in instead.";

@@ -48,6 +48,10 @@ export function uploadCheckpoint(endpoint, stagingPath, fileKey) {
   };
 }
 
+// A mobile connection can stall without reporting an XHR error to TUS.
+// Time out inactivity only. A slow upload can legitimately take many minutes.
+const IDLE_MS = 90_000;
+
 export async function transferPdf({ endpoint, stagingPath, file, fileKey, headers, onProgress, alreadyStaged }) {
   const checkpoint = uploadCheckpoint(endpoint, stagingPath, fileKey);
   if (alreadyStaged) {
@@ -56,6 +60,23 @@ export async function transferPdf({ endpoint, stagingPath, file, fileKey, header
   }
   onProgress(3);
   await new Promise((resolve, reject) => {
+    let timer, settled = false, lastBytes = 0;
+    function settle() {
+      if (settled) return false;
+      settled = true;
+      clearTimeout(timer);
+      return true;
+    }
+    function watch() {
+      if (settled) return;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (!settle()) return;
+        reject(Error("The PDF transfer was interrupted."));
+        // Keep the server reservation and local checkpoint for Retry upload.
+        try { await upload.abort(false); } catch { /* already interrupted */ }
+      }, IDLE_MS);
+    }
     const upload = new window.tus.Upload(file, {
       endpoint,
       // The TUS client checks the offset first. If the old URL expired
@@ -71,20 +92,39 @@ export async function transferPdf({ endpoint, stagingPath, file, fileKey, header
         bucketName: "portal-staging", objectName: stagingPath,
         contentType: "application/pdf", cacheControl: "0",
       },
-      onUploadUrlAvailable() { checkpoint.remember(upload.url); },
+      onBeforeRequest() {
+        if (settled) throw Error("The PDF transfer was interrupted.");
+        // TUS can retry the same chunk from an earlier offset.
+        lastBytes = 0;
+        watch();
+      },
+      onAfterResponse: watch,
+      onUploadUrlAvailable() { if (!settled) checkpoint.remember(upload.url); },
       onError(error) {
+        if (!settle()) return;
         const status = error?.originalResponse?.getStatus?.();
         if (status === 404 || status === 410) checkpoint.clear();
         // Don't send the raw upload URL or internal error text to the UI.
         reject(Error("The PDF transfer was interrupted."));
       },
-      onProgress: (uploaded, total) => onProgress(3 + Math.round((uploaded / total) * 69)),
+      onProgress(uploaded, total) {
+        if (settled) return;
+        if (uploaded > lastBytes) {
+          lastBytes = uploaded;
+          watch();
+        }
+        onProgress(3 + Math.round((uploaded / total) * 69));
+      },
       onSuccess() {
+        if (!settle()) return;
         checkpoint.clear();
         onProgress(72);
         resolve();
       },
     });
-    upload.start();
+    watch();
+    try { upload.start(); } catch (error) {
+      if (settle()) reject(error);
+    }
   });
 }

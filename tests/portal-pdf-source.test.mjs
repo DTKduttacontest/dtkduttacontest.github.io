@@ -28,7 +28,7 @@ function serve({range}) {
 
 function setup(handle = serve) {
   const controller = new AbortController();
-  const state = { calls: [], refreshes: 0, user: "alice", refreshUser: "alice", progress: [] };
+  const state = { calls: [], refreshes: 0, user: "alice", refreshUser: "alice", progress: [], activity: 0 };
   const session = () => ({
     data: { session: { user: { id: state.user }, access_token: state.refreshes ? "new" : "old" } }
   });
@@ -43,6 +43,7 @@ function setup(handle = serve) {
   const source = createPdfSource({
     url, auth, userId: "alice", apiKey: "publishable", size, signal: controller.signal,
     onProgress: (...args) => state.progress.push(args),
+    onActivity: () => state.activity++,
     async fetcher(input, init) {
       const req = new Request(input, init);
       const call = {
@@ -118,6 +119,62 @@ test("206 rejects a shifted block, wrong last byte, wrong total or missing Conte
     });
     await assert.rejects(source.read(0, 10));
   }
+});
+
+// Advance the idle watchdog without waiting for a real slow mobile connection.
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+function streamedResponse(signal, start, range) {
+  const body = new ReadableStream({
+    start(controller) {
+      signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+      start(controller);
+    }
+  });
+  return new Response(body, range ? { status: 206, headers: { "Content-Range": range } } : {});
+}
+
+for (const status of [206, 200]) {
+  test(`HTTP ${status} keeps a slow preview alive for 80 seconds while bytes arrive`, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const range = status === 206 ? `bytes 0-${CHUNK - 1}/${size}` : null;
+    const body = status === 206 ? bytes.subarray(0, CHUNK) : bytes;
+    let stream;
+    const { source, state } = setup(({ signal }) => streamedResponse(signal, s => { stream = s; }, range));
+    const read = source.read(0, CHUNK);
+    await flush();
+    for (let i = 0; i < 4; i++) {
+      t.mock.timers.tick(20000);
+      assert.equal(state.calls[0].signal.aborted, false);
+      stream.enqueue(body.subarray(i * body.length / 4, (i + 1) * body.length / 4));
+      await flush();
+      assert.equal(state.activity, i + 1);
+      assert.deepEqual(state.progress, []);
+    }
+    stream.close();
+    assert.deepEqual(await read, bytes.slice(0, CHUNK));
+    assert.deepEqual(state.progress, [[body.length, size]]);
+    if (status === 200) assert.deepEqual(await source.read(size - 5, size), bytes.slice(-5));
+    assert.equal(state.calls.length, 1);
+  });
+}
+
+test("a stalled range retries the block without keeping incomplete bytes or double-counting progress", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { source, state } = setup((call, n) => n === 1
+    ? streamedResponse(call.signal, stream => stream.enqueue(bytes.subarray(0, 5000)), `bytes 0-${CHUNK - 1}/${size}`)
+    : serve(call));
+  const read = source.read(0, CHUNK);
+  await flush();
+  assert.equal(state.activity, 1);
+  t.mock.timers.tick(35001);
+  await flush();
+  assert.equal(state.calls[0].signal.aborted, true);
+  t.mock.timers.tick(350);
+  assert.deepEqual(await read, bytes.slice(0, CHUNK));
+  assert.deepEqual(state.progress, [[CHUNK, size]]);
+  assert.equal(state.calls.length, 2);
+  assert.equal(state.calls[0].range, state.calls[1].range);
 });
 
 test("a transient connection failure retries the same range once", async () => {

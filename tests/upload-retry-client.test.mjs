@@ -140,3 +140,84 @@ test("checkpoint scope is limited to the exact endpoint, owner path and file",t=
     assert.equal(a.read(),null);
   }
 });
+
+function timedTransport(t) {
+  const {saved} = setup(t);
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const requests = [], aborts = [], progress = [];
+  window.tus.Upload = class {
+    constructor(file, options) { this.options = options; }
+    start() {
+      this.url = this.options.uploadUrl || savedUrl;
+      requests.push(this.options);
+      this.options.onBeforeRequest();
+    }
+    abort(terminate) { aborts.push(terminate); }
+  };
+  const send = () => transferPdf({
+    endpoint, stagingPath:"a/1.pdf", file:pdf(), fileKey:"digest", headers:{},
+    onProgress:value=>progress.push(value),
+  });
+  return {send, requests, aborts, progress, saved, tick:ms=>t.mock.timers.tick(ms)};
+}
+
+test("stalled transfer pauses without deleting partial bytes and a retry resumes", async t=>{
+  const {send,requests,aborts,progress,saved,tick} = timedTransport(t);
+  const interrupted = assert.rejects(send(), /interrupted/);
+  const first = requests[0];
+  first.onUploadUrlAvailable();
+  first.onProgress(5,10);
+  tick(60_000);
+  first.onProgress(5,10); // Duplicate progress must not hide a dead connection.
+  tick(29_999);
+  assert.deepEqual(aborts,[]);
+  tick(1);
+  await interrupted;
+  assert.deepEqual(aborts,[false]);
+  assert.deepEqual([...saved.values()],[savedUrl]);
+  const retry = send();
+  assert.equal(requests[1].uploadUrl,savedUrl);
+  // Callbacks racing the cancellation must not affect the new attempt.
+  first.onProgress(10,10);
+  first.onSuccess();
+  first.onError({originalResponse:{getStatus:()=>410}});
+  assert.equal(progress.at(-1),3);
+  assert.deepEqual([...saved.values()],[savedUrl]);
+  requests[1].onSuccess();
+  await retry;
+  assert.equal(saved.size,0);
+  tick(120_000);
+  assert.deepEqual(aborts,[false]);
+});
+
+test("slow uploads can make progress over multiple minutes and restart a chunk", async t=>{
+  const {send,requests,aborts,progress,tick} = timedTransport(t);
+  const result = send();
+  const transport = requests[0];
+  for (const bytes of [1,2,3,4]) {
+    tick(75_000);
+    transport.onProgress(bytes,10);
+  }
+  tick(75_000);
+  transport.onBeforeRequest();
+  tick(75_000);
+  transport.onProgress(1,10);
+  tick(75_000);
+  transport.onSuccess();
+  await result;
+  assert.equal(progress.at(-1),72);
+  tick(120_000);
+  assert.deepEqual(aborts,[]);
+});
+
+test("a stalled first request and a stalled final acknowledgement both time out", async t=>{
+  const {send,requests,aborts,tick} = timedTransport(t);
+  const first = assert.rejects(send(),/interrupted/);
+  tick(90_000);
+  await first;
+  const second = assert.rejects(send(),/interrupted/);
+  requests[1].onProgress(10,10);
+  tick(90_000);
+  await second;
+  assert.deepEqual(aborts,[false,false]);
+});

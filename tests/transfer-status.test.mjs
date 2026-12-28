@@ -117,10 +117,19 @@ for (const student of [true,false]) test((student?"student":"mentor")+" can reco
   const form={isConnected:true,querySelector:s=>s.includes("progress")?progress:s.includes("button")?submit:
     s.includes("file-name")||s.includes("message")?message:input,reset(){input.files=[];}};
   const panel={isConnected:true,dataset:{},querySelectorAll:()=>[retry],querySelector:()=>message,scrollIntoView(){}};
-  const document={querySelector:s=>s==="#transfer-list"?panel:s==="[data-open-subject]"?null:form,querySelectorAll:()=>[retry]};
-  const ctx={state,document,finishRequest,waitingFor,waitForTransfer,subjectBySlug:()=>({label:"History"}),escapeHtml:String,formatDate:String,
+  const back={disabled:false}, comment={disabled:false}, progressValues=[];
+  const document={
+    querySelector:s=>s==="#transfer-list"?panel:s.endsWith("-upload-form")?form:null,
+    querySelectorAll:s=>[retry,...(s.includes("#back-dashboard")?[back]:[]),...(s.includes("#comment-form")?[comment]:[])]
+  };
+  const ctx={state,document,finishRequest,waitingFor,waitForTransfer,
+    updateProgress:(target,value)=>{assert.equal(target,progress);progressValues.push(value);},
+    subjectBySlug:()=>({label:"History"}),escapeHtml:String,formatDate:String,
     humanError:String,validatePdf:async()=>"",preparePortalUpload:async()=>({}),setFormBusy:(_,v)=>submit.disabled=v,setMessage:(el,m)=>el.textContent=m,
-    putStagingPdf:async()=>calls.push("TUS"),bell:{refresh(){}},loadDashboard:async()=>{form.isConnected=false;panel.isConnected=false;},
+    putStagingPdf:async()=>{
+      assert.ok(back.disabled && comment.disabled && submit.disabled);
+      calls.push("TUS");
+    },bell:{refresh(){}},loadDashboard:async()=>{form.isConnected=false;panel.isConnected=false;},
     invokeFunction:async(name,body)=>{
       calls.push(name);
       if(name.startsWith("start"))return {data:{[field]:"original-id",staging_path:"private-location"}};
@@ -131,6 +140,9 @@ for (const student of [true,false]) test((student?"student":"mentor")+" can reco
   const send=Function(...Object.keys(ctx),flow+"\nreturn submitPortalPdf;")(...Object.values(ctx));
   await send({preventDefault(){},currentTarget:form},subject,student);
   assert.match(panel.innerHTML,/Retry saving/);
+  assert.deepEqual(progressValues,[0,85]);
+  assert.equal(back.disabled,false);
+  assert.equal(comment.disabled,false);
   assert.equal(input.files.length,0);
   assert.equal(submit.disabled,false);
   state.profile={id:"someone-else"};
@@ -232,7 +244,7 @@ for (const kind of ["submission","workbook"]) {
     const panel={isConnected:true,dataset:{}};
     const form={isConnected:true,querySelector:s=>s.includes("progress")?progress:s.includes("button")?button:s.includes("message")?message:input};
     const document={querySelector:s=>s==="#transfer-list"?panel:null,querySelectorAll:()=>[]};
-    const ctx={state,document,finishRequest,validatePdf:async()=>"",preparePortalUpload:async()=>({}),setFormBusy:(_,busy)=>button.disabled=busy,
+    const ctx={state,document,finishRequest,updateProgress:(target)=>assert.equal(target,progress),validatePdf:async()=>"",preparePortalUpload:async()=>({}),setFormBusy:(_,busy)=>button.disabled=busy,
       setMessage:(_,text)=>messages.push(text),bell:{refresh(){}},loadDashboard:async()=>{form.isConnected=false;panel.isConnected=false;},
       waitForTransfer:(req,opt)=>waitForTransfer(req,{...opt,sleep:async()=>{}}),
       putStagingPdf:async(path,body)=>{assert.equal(path,"private");assert.equal(body,file);calls.push("TUS");},
