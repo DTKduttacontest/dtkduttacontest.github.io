@@ -582,11 +582,11 @@ async function completeProfile(registration) {
 
 function renderPendingMentor({ approvalEmailSent = true } = {}) {
   const deliveryNotice = approvalEmailSent
-    ? "A single-use approval code has been sent to the D.T.K. Dutta Contest super-admin. Your mentor account will become active only after that code is confirmed inside the portal."
-    : "Your request is saved, but the contest-admin notification did not go through. You can safely request a fresh code below."
+    ? "Your application is waiting for the super mentor. They can approve it at any time using the code sent to the contest inbox."
+    : "Your application is saved. The super mentor needs a new approval code."
   const helpText = approvalEmailSent
-    ? "Use this only if 15 minutes have passed or the original code was locked after several incorrect entries."
-    : "Your verified request is safely saved. Do not create another account; request a fresh code now."
+    ? "You can sign out. You do not need to apply again."
+    : "Request a new code below to send it to the contest inbox."
   app.innerHTML = `
     <div class="portal-shell">
       <section class="portal-card" style="max-width: 700px; margin: 3rem auto; padding: 1.5rem;">
@@ -594,18 +594,19 @@ function renderPendingMentor({ approvalEmailSent = true } = {}) {
         <h1 style="font-size: clamp(2rem, 4vw, 2.8rem);">Your email is verified. One approval remains.</h1>
         <p class="portal-lede">${escapeHtml(deliveryNotice)}</p>
         <div class="portal-notice portal-warning">You do not need to send us your password or forward your own verification code. The approval code is for the contest administrator only.</div>
-        <div class="portal-button-row"><button class="portal-button portal-secondary" id="request-fresh-approval" type="button">Request a fresh code</button><button class="portal-button" id="pending-sign-out" type="button">Sign out</button></div>
+        <div class="portal-button-row">${approvalEmailSent ? "" : '<button class="portal-button portal-secondary" id="request-fresh-approval" type="button">Request a new code</button>'}<button class="portal-button" id="pending-sign-out" type="button">Sign out</button></div>
         <p id="pending-approval-message" class="portal-form-message">${escapeHtml(helpText)}</p>
       </section>
     </div>`;
-  document.querySelector("#request-fresh-approval").addEventListener("click", async (event) => {
+  document.querySelector("#request-fresh-approval")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     const message = document.querySelector("#pending-approval-message");
     button.disabled = true;
     button.dataset.originalText = button.textContent;
     button.textContent = "Checking…";
     const result = await invokeFunction("resend-mentor-approval", {});
-    setMessage(message, result.error ? humanError(result.error.message) : result.data?.message || "The request was updated.", result.error ? "error" : "success");
+    if (!result.error) return renderPendingMentor({ approvalEmailSent: true });
+    setMessage(message, humanError(result.error.message), "error");
     button.textContent = button.dataset.originalText;
     button.disabled = false;
   });
@@ -1666,7 +1667,7 @@ async function handleMentorAction(action) {
   }
 }
 
-async function renderMentorApprovals(requestId = null) {
+async function renderMentorApprovals(requestId = null, sent = false) {
   const profile = state.profile;
   if (profile?.role !== "admin") return;
   app.innerHTML = `<section class="portal-loading" aria-live="polite"><span class="portal-loading-dot"></span>Loading mentor requests…</section>`;
@@ -1674,12 +1675,58 @@ async function renderMentorApprovals(requestId = null) {
   if (state.profile !== profile) return;
   if (response.error) return renderErrorPage(humanError(response.error.message));
   const requests = response.data?.requests || [];
-  app.innerHTML = `<div class="portal-shell"><button class="portal-back-link" id="back-dashboard" type="button">← Back to dashboard</button><section class="portal-panel"><p class="portal-eyebrow">Super-admin only</p><h1 style="font-size:clamp(2rem,4vw,3rem);">Mentor approvals</h1><p class="portal-lede">A mentor applicant must verify their own email first. A pending request has a one-time code in ${escapeHtml(PORTAL_CONFIG.supportEmail)}. An expired request needs a fresh code before it can be approved.</p>${requests.length ? `<div class="portal-submission-list">${requests.map((request) => { const ready = request.status === "pending"; return `<article class="portal-submission-item"><span><strong>${escapeHtml(request.display_name)}</strong><span>${escapeHtml(request.email)} · requested ${formatDate(request.created_at, true)} · ${ready ? "code sent — waiting for approval" : "needs a fresh code"}</span></span>${ready ? `<button class="portal-button" type="button" data-approve-mentor="${request.id}">Approve</button>` : `<span class="portal-muted portal-small">Ask the applicant to request a fresh code.</span>`}</article>`; }).join("")}</div>` : `<p class="portal-muted">There are no mentor requests.</p>`}</section></div>`;
+  const cards = requests.map((request) => {
+    const ready = request.status === "pending" && !request.locked;
+    const id = escapeHtml(request.id);
+    return `<article class="portal-submission-item">
+      <span><strong>${escapeHtml(request.display_name)}</strong>
+        <span>${escapeHtml(request.email)} · requested ${formatDate(request.created_at, true)}</span>
+        <span>${ready ? "Waiting for approval" : request.locked ? "Code locked after five incorrect attempts" : "New code needed"}</span>
+      </span>
+      <div class="portal-button-row">
+        ${ready ? `<button class="portal-button" type="button" data-approve-mentor="${id}">Approve</button>` : ""}
+        <button class="portal-button${ready ? " portal-secondary" : ""}" type="button" data-send-approval="${id}">Email a new code</button>
+      </div>
+    </article>`;
+  }).join("");
+  app.innerHTML = `<div class="portal-shell">
+    <button class="portal-back-link" id="back-dashboard" type="button">← Back to dashboard</button>
+    <section class="portal-panel">
+      <p class="portal-eyebrow">Super mentor only</p>
+      <h1 style="font-size:clamp(2rem,4vw,3rem);">Mentor approvals</h1>
+      <p class="portal-lede">There is no deadline. To approve an applicant, enter their latest eight-digit code from ${escapeHtml(PORTAL_CONFIG.supportEmail)}. A new code replaces the previous one.</p>
+      <p id="approval-feedback" role="status" class="portal-form-message"></p>
+      ${requests.length ? `<div class="portal-submission-list">${cards}</div>` : `<p class="portal-muted">There are no mentor requests.</p>`}
+    </section>
+  </div>`;
   document.querySelector("#back-dashboard").addEventListener("click", loadDashboard);
   const buttons = [...document.querySelectorAll("[data-approve-mentor]")];
   buttons.forEach(button => button.addEventListener("click", () => promptMentorApproval(button.dataset.approveMentor)));
+  const sendButtons = [...document.querySelectorAll("[data-send-approval]")];
+  const feedback = document.querySelector("#approval-feedback");
+  if (sent) setMessage(feedback, "A new code was sent to the contest inbox. Use the latest email for this applicant.", "success");
+  sendButtons.forEach(button => button.addEventListener("click", async () => {
+    const id = button.dataset.sendApproval;
+    const current = requests.find(item => item.id === id);
+    if (!current || button.disabled || state.profile !== profile) return;
+    if (current.status === "pending" && !current.locked &&
+        !window.confirm("Replace the current code for " + current.display_name + "? Only the new code will work.")) return;
+    button.disabled = true;
+    button.textContent = "Sending…";
+    const result = await invokeFunction("resend-mentor-approval", { approval_request_id: id });
+    if (!button.isConnected || state.profile !== profile) return;
+    if (result.error) {
+      button.disabled = false;
+      button.textContent = "Email a new code";
+      setMessage(feedback, humanError(result.error.message), "error");
+      focusTask(feedback);
+      return;
+    }
+    await renderMentorApprovals(id, true);
+  }));
   if (requestId) {
-    const target = buttons.find(button => button.dataset.approveMentor === requestId);
+    const target = buttons.find(button => button.dataset.approveMentor === requestId)
+      || sendButtons.find(button => button.dataset.sendApproval === requestId);
     if (target) focusTask(target);
     else {
       const notice = document.createElement("p");
@@ -1702,7 +1749,7 @@ function promptMentorApproval(requestId) {
     const form = event.currentTarget;
     const code = String(new FormData(form).get("code") || "").trim();
     const message = form.querySelector(".portal-form-message");
-    if (!/^\d{6,8}$/.test(code)) return setMessage(message, "Enter the approval code from the contest email.", "error");
+    if (!/^\d{8}$/.test(code)) return setMessage(message, "Enter the eight-digit approval code from the contest email.", "error");
     setFormBusy(form, true, "Approving…");
     const result = await invokeFunction("approve-mentor", { approval_request_id: requestId, code });
     if (result.error) { setMessage(message, humanError(result.error.message), "error"); setFormBusy(form, false); return; }
