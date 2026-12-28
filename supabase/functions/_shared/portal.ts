@@ -1,4 +1,4 @@
-import { hasStaffMfa, staffMfaMessage } from "./staff-mfa.js";
+import { hasStaffSession, staffSessionMessage } from "./staff-mfa.js";
 import { createClient, type SupabaseClient, type User } from "npm:@supabase/supabase-js@2";
 
 export const SUBJECTS = new Set([
@@ -55,9 +55,10 @@ export async function requirePortalUser(request: Request): Promise<{ user: User;
   const { data: profile, error: profileError } = await admin.from("profiles").select("*").eq("id", userData.user.id).maybeSingle();
   if (profileError) throw new Error("Your portal profile could not be checked.");
   if (!profile) throw new Error("Finish creating your portal profile first.");
+  if (profile.role === "mentor" && !profile.approved_at) throw new Error("Approved mentor access is required.");
   if (["mentor", "admin"].includes(profile.role) &&
-      !(await hasStaffMfa(userClient.auth, token, userData.user.id))) {
-    throw new Error(staffMfaMessage);
+      !(await hasStaffSession(userClient.auth, token, userData.user.id))) {
+    throw new Error(staffSessionMessage);
   }
   return { user: userData.user, profile: profile as PortalProfile, admin };
 }

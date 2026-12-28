@@ -905,7 +905,9 @@ test('a peer callback rechecks the open task, verified recipient and queued noti
 test('staff must present their own verified session before studio reads and writes',async()=>{
   const {db,request,tables,users}=setup();
   for(const who of ['admin','mentor']){
-    for(const claims of [{sub:users[who].id,aal:'aal1',user_metadata:{aal:'aal2'}},
+    db.auth.getClaims=async()=>ok({claims:{sub:users[who].id,aal:'aal1'}});
+    await request(who,'list',{});
+    for(const claims of [{sub:users[who].id,aal:'invalid',user_metadata:{aal:'aal2'}},
       {sub:users[who].id},{sub:uuid(),aal:'aal2'},null]){
       db.auth.getClaims=async()=>claims?ok({claims}):fail('unavailable');
       await request(who,'list',{},403);

@@ -19,7 +19,7 @@ const answers = [
   ["notifications", "What does the number on the bell mean?",
     "It counts your pending tasks. Select the bell, then choose a task to go to the page where you can finish it."],
   ["login", "I’m a mentor. Why can’t I get in yet?",
-    "Mentors need a verified email and approval from the contest team. If you’re asked for a sign-in code, use your authenticator app. If you’ve lost access to it, contact the team using your registered email."]
+    "Verify your email using the link we sent you. Once the contest team approves your mentor account, sign in with your email and password. If you’re still waiting for approval, contact the team from your registered email."]
 ];
 
 const contact = '<a href="mailto:dtkduttacontest@gmail.com">dtkduttacontest@gmail.com</a>';

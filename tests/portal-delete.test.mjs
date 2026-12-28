@@ -156,11 +156,17 @@ test("interruption after trash or final bookkeeping failure retries without a se
   }
 });
 
-test("password-only sessions cannot inspect or remove staff PDFs, student uploads still work", async () => {
+test("password sign-in retains upload ownership checks and invalid sessions fail closed", async () => {
   const {state, request} = setup();
-  state.level = "aal1";
+  state.level = "invalid";
   assert.equal((await request(workbook))[0], 403);
   assert.deepEqual(state.calls, []);
   assert.deepEqual(state.http, []);
+  state.level = "aal1";
+  state.notOwned = true;
+  assert.equal((await request(workbook))[0], 404);
+  assert.deepEqual(state.http, []);
+  state.notOwned = false;
+  assert.equal((await request(workbook))[0], 200);
   assert.equal((await request(student))[0], 200);
 });

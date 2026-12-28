@@ -1,4 +1,4 @@
-import { hasStaffMfa, staffMfaMessage } from "../_shared/staff-mfa.js";
+import { hasStaffSession, staffSessionMessage } from "../_shared/staff-mfa.js";
 import {letter,worker,delivery,reviewDue} from "./mail.js";
 
 const cors={
@@ -359,7 +359,7 @@ export async function handle(req,db,slots){
     check(!auth.error&&auth.data.user?.id,"Please sign in again.",401);
     const me=await result(db.from("profiles").select("id,role,display_name,approved_at").eq("id",auth.data.user.id).maybeSingle());
     check(profileOK(me),"Approved mentor access required.",403);
-    check(await hasStaffMfa(db.auth,jwt,me.id),staffMfaMessage,403);
+    check(await hasStaffSession(db.auth,jwt,me.id),staffSessionMessage,403);
     const multipart=req.headers.get("content-type")?.includes("multipart/form-data");
     check(Number(req.headers.get("content-length")||0)<=(multipart?maxBytes+65536:1300000),"This request is too large.",413);
     let q,file=null;

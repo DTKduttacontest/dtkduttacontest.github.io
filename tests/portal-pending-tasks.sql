@@ -1,4 +1,4 @@
--- Run as the migration owner after installing staff MFA and the flower queue.
+-- Run as the migration owner after installing staff email/password sign-in and the flower queue.
 -- No writes, delivery attempts, data exports or calls to mutation RPCs.
 -- Use a test project with at least one active mentor or admin and one student.
 -- Check the existing accounts as authenticated users, with no fixture writes.
@@ -65,9 +65,8 @@ begin
       where uploaded_by=viewer.id and staging_path is not null and not is_current
         and drive_file_id is null and created_at>now()-interval '2 hours' limit 1;
 
-      -- An AAL1 login and a missing AAL must both fail closed. Reading one's
-      -- own profile is necessary so a new mentor can start MFA enrollment.
-      foreach level_name in array array['aal1','missing'] loop
+      -- Reject incomplete or unrecognized session claims for privileged work.
+      foreach level_name in array array['invalid','missing'] loop
         perform set_config('request.jwt.claims',
           (case when level_name='missing' then test_claims
             else test_claims || jsonb_build_object('aal',level_name) end)::text,true);
@@ -118,7 +117,7 @@ begin
     select count(*) into expected_comments from public.submission_comments c
       where staff or exists(select from public.submissions s where s.id=c.submission_id and s.student_id=viewer.id);
     perform set_config('request.jwt.claims',
-      (test_claims || jsonb_build_object('aal',case when staff then 'aal2' else 'aal1' end))::text,true);
+      (test_claims || jsonb_build_object('aal','aal1'))::text,true);
     perform set_config('role','authenticated',true);
     if private.is_active_staff() is distinct from staff then
       raise exception 'Incorrect staff status for %',viewer.role;
@@ -236,8 +235,8 @@ begin
   end loop;
   if checked=0 then raise exception 'Need an active account for this integration test'; end if;
   if checked_staff=0 or checked_students=0 then
-    raise exception 'Need active staff and student accounts to check both assurance levels';
+    raise exception 'Need active staff and student accounts to check both access levels';
   end if;
 end $test$;
-select 'PASS: staff AAL1/missing denial, AAL2 staff and AAL1 student access, public Tree, pending tasks, flower queue and exact counts' as checks;
+select 'PASS: invalid/missing assurance denial, password sign-in for staff and students, public Tree, pending tasks, flower queue and exact counts' as checks;
 rollback;

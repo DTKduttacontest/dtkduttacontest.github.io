@@ -1,4 +1,4 @@
-import { hasStaffMfa, staffMfaMessage } from "../_shared/staff-mfa.js";
+import { hasStaffSession, staffSessionMessage } from "../_shared/staff-mfa.js";
 // Only the server resolves an Auth user and row ID to a specific uploaded PDF.
 // SQL re-checks the uploader, role and current version under lock before detach.
 const headers = {
@@ -85,9 +85,9 @@ export async function handle(req, db, http = fetch, env = name => Deno.env.get(n
         (kind === "workbook" ? typeof current !== "boolean" : current !== undefined)) throw invalid();
 
     // The removal RPC accepts only a student's own submission or a staff
-    // member's own workbook. Check staff assurance before even inspecting it.
-    if (kind === "workbook" && !(await hasStaffMfa(db.auth, jwt, actor))) {
-      throw new Failure(403, staffMfaMessage);
+    // member's own workbook. Verify the caller before requesting that check.
+    if (kind === "workbook" && !(await hasStaffSession(db.auth, jwt, actor))) {
+      throw new Failure(403, staffSessionMessage);
     }
 
     async function rpc(operation, item) {

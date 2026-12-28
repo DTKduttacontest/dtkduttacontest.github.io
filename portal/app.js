@@ -1,6 +1,5 @@
 import { preparePortalUpload, transferPdf } from "./upload-retry.js?v=mobile-1";
 import { finishRequest, waitForTransfer, waitingFor, showServices } from "./transfer-status.js?v=queue-1";
-import { staffStep, showStaffStep } from "./staff-mfa.js?v=1";
 import { taskBell } from "./pending-tasks.js?v=flowers-1";
 import { PORTAL_CONFIG } from "./portal-config.js";
 import { hasPdf, mountUploadControls } from "./upload-controls.js?v=pdf-1";
@@ -614,14 +613,13 @@ function renderPendingMentor({ approvalEmailSent = true } = {}) {
 }
 
 let bootVersion = 0;
-let verifiedStaff = null;
 
 // Use fixed, coarse labels. Never attach the current URL, file names, device
 // identifiers or the contents of a workbook to a support request.
 function helpContext() {
   const p = state.profile;
   const signedIn = Boolean(p?.id && state.user?.id === p.id &&
-    (p.role === "student" || (verifiedStaff === p.id && canDesignWorkbooks(p))));
+    (p.role === "student" || canDesignWorkbooks(p)));
   const isAdmin = signedIn && p.role === "admin";
   const page = !signedIn ? "Sign in" : app.querySelector("#workbook-studio") ? "Workbook Studio"
     : state.openSubject ? "Workbook and feedback" : "Dashboard";
@@ -659,7 +657,7 @@ async function helpRequest(name, params = {}) {
 // Help loads independently so it cannot block portal sign-in.
 let supportPanel;
 const helpTrigger = document.querySelector("[data-portal-help]");
-const helpReady = helpTrigger && import("./help.js?v=1").then(({ mountHelp }) => {
+const helpReady = helpTrigger && import("./help.js?v=password-1").then(({ mountHelp }) => {
   supportPanel = mountHelp({
     getContext: helpContext,
     submit: ({category, message, page, device}) => helpRequest("submit_portal_problem", {
@@ -690,7 +688,6 @@ async function openLinkedReports(version) {
 function clearWorkspace() {
   supportPanel?.close();
   ++bootVersion;
-  verifiedStaff = null;
   bell.connect(null);
   showStudioTask = null;
   closePortalPdf();
@@ -701,25 +698,9 @@ function clearWorkspace() {
   });
 }
 
-async function checkStaffSignIn(version, recovery) {
-  let step;
-  try {
-    step = await staffStep(supabase.auth, recovery);
-  } catch {
-    step = { mode: "unavailable" };
-  }
-  if (version !== bootVersion) return false;
-  if (step.mode === "ready") return true;
-  showStaffStep(app, supabase.auth, step, {
-    retry: () => bootAuthenticated({ recovery }), signOut, recovery,
-  });
-  return false;
-}
-
 async function bootAuthenticated({ recovery = false } = {}) {
   supportPanel?.close();
   const version = ++bootVersion;
-  verifiedStaff = null;
   bell.connect(null);
   showStudioTask = null;
   closePortalPdf();
@@ -731,7 +712,7 @@ async function bootAuthenticated({ recovery = false } = {}) {
   state.session = session;
   state.user = session.user;
   if (recovery) {
-    if (await checkStaffSignIn(version, true)) renderChooseNewPassword();
+    renderChooseNewPassword();
     return;
   }
   const { data: profile, error } = await supabase.from("profiles").select("*").eq("id", session.user.id).maybeSingle();
@@ -746,9 +727,9 @@ async function bootAuthenticated({ recovery = false } = {}) {
     await completeProfile(profileDataFromMetadata(session.user));
     return;
   }
-  if (isStaff(profile)) {
-    if (!await checkStaffSignIn(version, false)) return;
-    verifiedStaff = profile.id;
+  if (profile.role === "mentor" && !profile.approved_at) {
+    renderPendingMentor({ approvalEmailSent: false });
+    return;
   }
   bell.connect(profile.role === "student" || canDesignWorkbooks() ? profile.id : null);
   if (canDesignWorkbooks() && new URLSearchParams(window.location.search).get("workbook") === "studio") {
@@ -1826,22 +1807,8 @@ async function initialize() {
       return;
     }
     if (!nextSession) return;
-    const tokenChanged = state.session?.access_token !== nextSession.access_token;
     state.session = nextSession;
     state.user = nextSession.user;
-    // Recheck a refreshed or replaced session outside the Auth callback.
-    // Leave unsaved work in place when the assurance level is unchanged.
-    if (verifiedStaff && tokenChanged) {
-      const token = nextSession.access_token;
-      setTimeout(async () => {
-        if (!verifiedStaff || state.session?.access_token !== token) return;
-        const step = await staffStep(supabase.auth).catch(() => null);
-        if (verifiedStaff && state.session?.access_token === token && step?.mode !== "ready") {
-          clearWorkspace();
-          await bootAuthenticated();
-        }
-      }, 0);
-    }
   });
   if (session) await bootAuthenticated({ recovery: recoveryLink });
   else if (linkError) {
