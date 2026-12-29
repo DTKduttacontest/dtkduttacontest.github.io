@@ -24,6 +24,7 @@ async function run(browser, mobile) {
   const viewport = mobile ? {width:375, height:812} : {width:1440, height:900};
   const context = await browser.newContext({viewport, isMobile:mobile, hasTouch:mobile, reducedMotion:'reduce',serviceWorkers:'block'});
   const errors = [], events = [], writes = [], commentReads = [];
+  const synopses = new Map(), synopsisWrites = [];
   const current = key => events.find(e=>e.key===key);
   await context.route('**/*', async route=>{
     const req = route.request(), url = new URL(req.url());
@@ -35,6 +36,11 @@ async function run(browser, mobile) {
     if (!url.pathname.startsWith('/rest/v1/rpc/')) return route.abort();
     const name = url.pathname.split('/').pop(), args = req.postDataJSON();
     const json = data => route.fulfill({json:data});
+    if (name==='flower_synopses') {
+      const staff = req.headers().authorization==='Bearer fixture';
+      if (args.p_staff!==staff) errors.push('Incorrect synopsis audience');
+      return json([...synopses.values()].filter(s=>staff || current(s.key)?.status!=='rejected'));
+    }
     if (name==='flower_statuses') {
       return json(events.filter(e=>current(e.key)===e && e.status!=='pending').map(e=>({
         key:e.key, status:e.status, rev:e.rev, origin:e.origin,
@@ -52,6 +58,13 @@ async function run(browser, mobile) {
       return route.fulfill({status:403,json:{code:'42501'}});
     }
     if (name==='flower_reviews') return json(events);
+    if (name==='save_flower_synopsis') {
+      synopsisWrites.push(args);
+      const {p_key:key,p_summary:summary,p_expected:version}=args;
+      if (version!==(synopses.get(key)?.version||0)) return route.fulfill({status:409,json:{code:'PT409'}});
+      synopses.set(key,{key,summary,version:version+1});
+      return json(synopses.get(key));
+    }
     writes.push({name,args});
     const {p_key:key,p_comment:comment,p_public:publish} = args;
     if (name==='save_flower_review_v2' && args.p_expected===(current(key)?.rev||0)) {
@@ -96,6 +109,54 @@ async function run(browser, mobile) {
     const box = get('#reviewNote'), share = get('#publicNote');
     assert.equal(await share.isChecked(),false);
     await box.fill(note);
+    const synopsis = get('#synopsisBody'), editor = get('#synopsisText'), dialog = get('#synopsisDialog');
+    const original = await page.evaluate(()=>selected.summary);
+    assert.equal(await synopsis.textContent(),original);
+    await click('#editSynopsis');
+    assert(await dialog.evaluate(d=>d.open && d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().width<=innerWidth));
+    assert.equal(await editor.inputValue(),original);
+    assert.equal(await editor.evaluate(n=>n.scrollTop),0);
+    assert(await get('#saveSynopsis').isDisabled());
+    await editor.fill('   ');
+    assert(await get('#saveSynopsis').isDisabled());
+    await editor.fill('Never publish this');
+    await click('#cancelSynopsis');
+    assert.equal(await synopsis.textContent(),original);
+    assert.deepEqual(synopsisWrites,[]);
+    await click('#editSynopsis');
+    const revised = 'A clearer synopsis for a pending question.';
+    await editor.fill(revised);
+    await click('#saveSynopsis');
+    await dialog.waitFor({state:'hidden'});
+    assert.deepEqual(synopsisWrites,[{p_key:key,p_summary:revised,p_expected:0}]);
+    assert.equal(await synopsis.textContent(),revised);
+    assert.equal(await page.evaluate(()=>statusFor(selected)),'pending');
+    assert.equal(await box.inputValue(),note);
+    assert.deepEqual(writes,[]);
+    // Another mentor saves first. Preserve our draft while showing the latest text.
+    await click('#editSynopsis');
+    assert.equal(await editor.inputValue(),revised);
+    await editor.fill('Unsent changes');
+    const latest = 'Another mentor’s newer synopsis.';
+    synopses.set(key,{key,summary:latest,version:2});
+    await click('#saveSynopsis');
+    await get('#latestSynopsis').filter({hasText:latest}).waitFor();
+    assert.equal(await editor.inputValue(),'Unsent changes');
+    assert.equal(synopses.get(key).summary,latest);
+    assert(await get('#saveSynopsis').isDisabled());
+    await editor.fill('Merged text');
+    await click('#saveSynopsis');
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(synopses.get(key).version,3);
+    assert.equal(await synopsis.textContent(),'Merged text');
+    await click('#editSynopsis');
+    await click('#originalSynopsis summary');
+    await click('#useOriginal');
+    assert.equal(await editor.inputValue(),original);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await synopsis.textContent(),'Merged text');
+    assert.equal(await box.inputValue(),note);
     await click('#publicNote');
     await click('[data-act="choice-rejected"]');
     assert.equal(await share.isVisible(),false,'A rejection cannot publish a comment');
@@ -179,6 +240,17 @@ async function run(browser, mobile) {
 
     const [live,quiet] = await page.evaluate(keys=>works.filter(w=>!keys.includes(w.key)).slice(0,2).map(w=>w.key),[key,unrelated]);
     events.push(fixture(live,1,'accepted',note,true,false),fixture(quiet,1,'accepted',other,false,false));
+    await page.evaluate(async k=>{await refreshReviews(true);openWork(works.find(w=>w.key===k))},live);
+    const publicText = 'Compare <em>both</em> places & ask what changed.';
+    const writeCount = writes.length;
+    await click('#editSynopsis');
+    await editor.fill(publicText);
+    await click('#saveSynopsis');
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await synopsis.textContent(),publicText);
+    assert.equal(await synopsis.locator('em').count(),0);
+    assert.equal(await page.evaluate(()=>statusFor(selected)),'accepted');
+    assert.equal(writes.length,writeCount,'Saving the synopsis must leave reviews and comments alone');
     await open(false);
     // The original crown has two leaves above a blossom. The right-hand
     // leaf reaches highest at its tip, even though its centre sits lower.
@@ -286,6 +358,9 @@ async function run(browser, mobile) {
     }
     assert.equal(await get('#inside h2').textContent(),'Philosophy');
     await page.evaluate(k=>openWork(works.find(w=>w.key===k)),live);
+    assert.equal(await synopsis.textContent(),publicText);
+    assert.equal(await synopsis.locator('em').count(),0);
+    assert.equal(await get('#editSynopsis').count(),0);
     async function checkPublished() {
       await get('#inside .publicNotes').first().waitFor();
       const section = get('#inside .publicNotes').first();
@@ -315,7 +390,7 @@ async function run(browser, mobile) {
     await page.evaluate(k=>inspectGround(groundByKey.get(k)),key);
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     assert.equal((await get('#inside').textContent()).trim(),'A mentor has set this question aside.');
-    assert.equal(await get('#inside .commentSlot,#inside .publicNotes,#reviewForm').count(),0);
+    assert.equal(await get('#inside .commentSlot,#inside .publicNotes,#reviewForm,#synopsisBody,#editSynopsis').count(),0);
     assert(!commentReads.includes(key),'Visitor view must never fetch notes for a fallen flower');
     assert(await page.evaluate(()=>visit&&visit.airY===visit.y&&!catCanvas.hidden),'The cat rests when motion is reduced');
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -338,7 +413,7 @@ async function run(browser, mobile) {
 
     await fits();
     assert.deepEqual(errors,[]);
-    console.log('PASS',viewport.width,'px. Opt-in, private default, author-only edits, cancellation, decision integrity, public notes, private fallen flowers, trunk and title.');
+    console.log('PASS',viewport.width,'px. Synopsis editing and conflicts, opt-in, private default, author-only edits, cancellation, decision integrity, public notes, private fallen flowers, trunk and title.');
   } finally {await context.close();}
 }
 
