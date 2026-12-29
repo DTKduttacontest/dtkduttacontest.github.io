@@ -795,6 +795,30 @@ body:after{opacity:.36}
 #inside .approval.yellow{color:#795109}
 #inside .approval img{width:23px;height:23px}
 #inside .approval.rejected{color:#913f25}
+#synopsisBody{white-space:pre-wrap;overflow-wrap:anywhere}
+.synopsisActions{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin:0 0 4px}
+#inside .synopsisActions .jump{margin:0}
+#editSynopsis{padding:6px 10px;min-height:36px;border:1px solid #a7a78b;border-radius:5px;color:var(--ink);font:500 15px var(--sans);gap:6px}
+#editSynopsis svg{width:16px;height:16px}
+#editSynopsis:hover,#cancelSynopsis:hover{background:#eee7d2}
+#synopsisDialog{width:min(550px,calc(100vw - 24px));max-height:calc(100dvh - 30px);overscroll-behavior:contain;padding:clamp(16px,4vw,26px);border:1px solid #a99c79;border-radius:10px;background:var(--light);color:var(--ink);box-shadow:0 12px 60px #16281e40}
+#synopsisDialog::backdrop{background:#14281970}
+#synopsisDialog h2{font:700 32px/1.08 var(--serif)}
+#synopsisDialog label{display:block;margin:12px 0 8px;font:500 16px/1.35 var(--sans)}
+#synopsisText{display:block;width:100%;height:clamp(135px,30dvh,245px);resize:vertical;border:1px solid #a59e80;border-radius:5px;background:#fffef9;color:var(--ink);font:16px/1.5 var(--text);padding:11px}
+#synopsisText:focus{outline:2px solid #526947;outline-offset:1px}
+#synopsisDialog details,#synopsisHelp,#synopsisMessage,#synopsisCount{font:400 15px/1.35 var(--sans);color:#4c513a}
+#synopsisCount{display:block;text-align:right;font-size:13px;margin-top:5px;font-variant-numeric:tabular-nums}
+#synopsisDialog summary{font-weight:500}
+#synopsisDialog details{margin-bottom:10px}
+#synopsisDialog details p,#latestSynopsis{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 var(--text);padding:10px;margin:6px 0;background:#f2ecdb;border-radius:4px}
+#latestSynopsis{max-height:25dvh;overflow:auto}
+#synopsisMessage:not(:empty){margin-top:10px;color:var(--rust)}
+.synopsisButtons{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.synopsisButtons button{min-height:42px;border-radius:5px;padding:8px 14px;font:500 16px var(--sans)}
+#cancelSynopsis{border:1px solid var(--hair)}
+#saveSynopsis{background:var(--ink);color:var(--light)}
+#saveSynopsis:hover:enabled{background:#3c5a41}
 #inside .jump{color:#70410b;border-bottom:1px solid #b18b4c;padding-bottom:1px;font-size:15px;margin:-2px 0 6px}
 #inside .reviewNav.mentorBar{display:flex;justify-content:space-between;border-bottom:1px solid var(--hair);padding-bottom:10px;margin:0 27px 14px 0;font:500 15px var(--sans)}
 #inside .mentorBar button{color:#4b5639;padding:3px 0;font-size:15px;text-decoration:none}
@@ -2725,7 +2749,7 @@ const matched=works.filter(strong).length;
 function showWork(w,animate=true){
  if(!w||!disclosed(w))return;
  selected=w;detail=w.parent;
- let card='<p>'+esc(w.summary)+'</p>';
+ let card='<p id="synopsisBody" dir="auto">'+esc(synopsisFor(w))+'</p>';
  if(w.row){
   const label=w.doi.startsWith('https://doi.org/')?'DOI '+w.doi.slice(16):'Open source record ↗';
   card+='<section class="source"><details><summary>'+esc(w.journal)+' · '+esc(w.year)+'</summary><h3>'+esc(w.title)+'</h3><div class="authors">'+esc(w.author)+'</div><div class="record">'+publicationId(w)+' · '+esc(w.type)+'</div></details>'+outLink(w.doi,label)+'<span>'+esc(w.basis)+'</span></section>';
@@ -3093,13 +3117,19 @@ async function createFlowerBackend() {
     } else if (name === "edit_flower_comment") {
       if (!data || data.key !== args.p_key || data.rev !== args.p_rev || data.mine !== true ||
           data.version !== args.p_version + 1) throw unavailable();
+    } else if (name === "save_flower_synopsis") {
+      if (!data || data.key !== args.p_key || data.version !== args.p_expected + 1 ||
+          typeof data.summary !== "string" || !data.summary.trim()) throw unavailable();
     } else if (!Array.isArray(data)) throw unavailable();
+    else if (name === "flower_synopses" && data.some(row => !row || typeof row.key !== "string" ||
+        !Number.isInteger(row.version) || row.version < 1 || typeof row.summary !== "string" || !row.summary.trim())) throw unavailable();
     return data;
   }
   if (new URLSearchParams(location.search).get("review") !== "1") {
     return Object.freeze({
       staff: false, name: "",
       read: () => rpc("flower_statuses", {}, apiKey.startsWith("eyJ") ? apiKey : null),
+      synopses: () => rpc("flower_synopses", {p_staff: false}, apiKey.startsWith("eyJ") ? apiKey : null),
       comments: key => rpc("flower_comments", {p_key: key}, apiKey.startsWith("eyJ") ? apiKey : null),
       save: async () => { throw denied(); }
     });
@@ -3151,6 +3181,10 @@ async function createFlowerBackend() {
   return Object.freeze({
     staff: true, name: profile.display_name,
     read: () => request("flower_reviews", {}),
+    synopses: () => request("flower_synopses", {p_staff: true}),
+    saveSynopsis: (key, summary, version) => request("save_flower_synopsis", {
+      p_key: key, p_summary: summary, p_expected: version
+    }),
     save: (key, status, comment, rev, share = false) => request("save_flower_review_v2", {
       p_key: key, p_status: status, p_comment: comment, p_expected: rev, p_public: share === true
     }),
@@ -3177,6 +3211,87 @@ function setHistory(rows){
  const latest=new Map();
  for(const e of rows)if((latest.get(e.key)?.rev||0)<e.rev)latest.set(e.key,e);
  decisions=latest;historyRows=staffMode?rows:[];
+}
+// The bundled synopsis stays available even after multiple edits. Review
+// history, mentor comments and unsent review drafts have their own lifecycle.
+let synopsisEdits=new Map();
+const synopsisFor=w=>synopsisEdits.get(w.key)?.summary??w.summary;
+async function readTreeData(service){
+ const [reviews,edits]=await Promise.all([service.read(),service.synopses().catch(e=>{
+  if(e.code==='42501'&&service.staff)throw e;
+  return null
+ })]);
+ return {reviews,edits}
+}
+function setTreeData({reviews,edits}){
+ setHistory(reviews);
+ if(edits) synopsisEdits=new Map(edits.map(row=>[row.key,row]));
+ else notify('Couldn’t refresh the synopses. Reload to see the latest wording.')
+}
+function openSynopsisEditor(w){
+ if(!staffMode||!backend?.saveSynopsis||saving||el('synopsisDialog'))return;
+ if(voice){notify('Finish dictating your comment before editing the synopsis.');return}
+ const service=backend,dialog=document.createElement('dialog');
+ let version=synopsisEdits.get(w.key)?.version||0,busy=false,conflict=false;
+ dialog.id='synopsisDialog';
+ dialog.setAttribute('aria-labelledby','synopsisTitle');
+ dialog.innerHTML=`<form id="synopsisForm">
+  <h2 id="synopsisTitle">Edit synopsis</h2>
+  <label for="synopsisText">${esc(w.q)}</label>
+  <textarea id="synopsisText" dir="auto" maxlength="4000" required autofocus aria-describedby="synopsisHelp synopsisMessage"></textarea>
+  <span id="synopsisCount"></span>
+  <details id="originalSynopsis"><summary>Original synopsis</summary><p dir="auto">${esc(w.summary)}</p>
+   <button type="button" class="inlineLink" id="useOriginal">Use original text</button></details>
+  <p id="synopsisHelp">${statusFor(w)==='rejected'?'This synopsis will be public if the flower returns to the tree.':'Saving publishes your changes on the tree.'} The review and comments stay unchanged.</p>
+  <div id="synopsisMessage" role="alert"></div>
+  <p id="latestSynopsis" dir="auto" hidden></p>
+  <div class="synopsisButtons"><button type="button" id="cancelSynopsis">Cancel</button><button id="saveSynopsis" type="submit">Save synopsis</button></div>
+ </form>`;
+ document.body.append(dialog);
+ const field=el('synopsisText'),save=el('saveSynopsis'),cancel=el('cancelSynopsis'),original=el('useOriginal');
+ const message=el('synopsisMessage'),latest=el('latestSynopsis');
+ function sync(){
+  const text=field.value.trim();
+  el('synopsisCount').textContent=fmt(field.value.length)+' / 4,000';
+  el('originalSynopsis').hidden=!version;
+  original.disabled=busy||text===w.summary.trim();
+  field.readOnly=busy;cancel.disabled=busy;
+  save.disabled=busy||conflict||!text||text===synopsisFor(w).trim()||field.value.length>4000;
+  save.textContent=busy?'Saving…':'Save synopsis'
+ }
+ function updateCard(row){
+  synopsisEdits.set(w.key,row);version=row.version;
+  if(mode==='question'&&selected===w)el('synopsisBody').textContent=row.summary
+ }
+ field.value=synopsisFor(w);
+ field.oninput=()=>{conflict=false;if(latest.hidden)message.textContent='';sync()};
+ original.onclick=()=>{field.value=w.summary;field.oninput();field.focus();field.setSelectionRange(0,0);field.scrollTop=0};
+ cancel.onclick=()=>dialog.close();
+ dialog.oncancel=e=>{if(busy)e.preventDefault()};
+ dialog.onclose=()=>dialog.remove();
+ el('synopsisForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(save.disabled||busy||service!==backend||!staffMode)return;
+  busy=true;message.textContent='';sync();
+  try{
+   const row=await service.saveSynopsis(w.key,field.value.trim(),version);
+   if(service!==backend)return;
+   updateCard(row);dialog.close();notify('Synopsis saved.')
+  }catch(error){
+   if(error.code==='PT409'){
+    try{
+     const row=(await service.synopses()).find(r=>r.key===w.key);
+     if(!row||service!==backend)throw Error();
+     updateCard(row);
+     if(row.summary===field.value.trim()){dialog.close();notify('Synopsis is up to date.');return}
+     conflict=true;latest.hidden=false;latest.textContent=row.summary;
+     message.textContent='Another mentor saved this version. Compare it with your draft above and revise your text before saving.';
+    }catch{message.textContent='The synopsis changed. Your draft is still here. Retry to load the latest version.'}
+   }else message.textContent=error.code==='22023'?'Check that the synopsis contains 1 to 4,000 characters.':'Couldn’t save the synopsis. Your draft is still here. Check your connection and try again.';
+   message.scrollIntoView({block:'nearest'})
+  }finally{busy=false;sync()}
+ };
+ sync();field.setSelectionRange(0,0);dialog.showModal();field.scrollTop=0
 }
 function adaptTree(){
  if(!profileLeaves.length){
@@ -3669,13 +3784,15 @@ function applyCard(w,html,animate=true){
  let header=staffMode?reviewLinks():'';
  header+=over(w.t.discipline+' · '+(w.row?w.t.name:w.parent.name));
  header+='<div class="questionHead">'+heading(w.q)+'<button type="button" id="savePin" data-act="p'+w.id+'">'+icon('pin')+'</button></div>'+statusLine(w);
- if(staffMode)header+='<button data-act="jumpForm" class="jump">Review this flower ↓</button>';
+ if(staffMode)header+='<div class="synopsisActions"><button id="editSynopsis" type="button" aria-haspopup="dialog">'+
+  '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l4 4M4 16l-1 5 5-1L21 7a2.8 2.8 0 0 0-4-4z"/></svg>Edit synopsis</button>'+
+  '<button data-act="jumpForm" class="jump">Review this flower ↓</button></div>';
  html+=crumbs(w);
  if(staffMode)html+=formFor(w);
  html+='<p class="access">Interested but can’t open the paper?'+paperContact(w)+'</p>';
  if(searchActive)html+='<button class="inlineLink" data-act="resume">Back to results</button>';
  openPanel('question',header+html);pinText(w);
- if(staffMode)bindReview(w);
+ if(staffMode){bindReview(w);el('editSynopsis').onclick=()=>openSynopsisEditor(w)}
  else if(backend?.comments)loadCommentsFor([w]);
  if(statusFor(w)==='rejected'){
   detail=null;
@@ -3686,8 +3803,8 @@ async function refreshReviews(quiet=false){
  if(!backend||saving)return;
  const service=backend;
  try{
-  const fresh=await service.read();if(service!==backend||saving)return;
-  setHistory(fresh);adaptTree();
+  const fresh=await readTreeData(service);if(service!==backend||saving)return;
+  setTreeData(fresh);adaptTree();
   if(mode==='queue')reviewQueue(true);
   else if(!staffMode&&selected?.kind==='flower'){
    if(!disclosed(selected)){home();notify('This question has been withdrawn.')}
@@ -3707,8 +3824,8 @@ const guard=el('loadingGate');
 async function bootReviews(asStaff=false,w=null){
  guard.hidden=false;land.inert=true;
  try{
-  const api=await createFlowerBackend(asStaff),rows=await api.read();
-  backend=api;staffMode=api.staff;setHistory(rows);
+  const api=await createFlowerBackend(asStaff),fresh=await readTreeData(api);
+  backend=api;staffMode=api.staff;setTreeData(fresh);
   if(staffMode&&PREVIEW)examples=false;
   guard.hidden=true;land.inert=false;home();adaptTree();
   if(w&&disclosed(w))openWork(w);
@@ -4271,7 +4388,7 @@ stage.addEventListener('click',e=>{
 },true);
 stage.addEventListener('wheel',e=>{e.preventDefault();zoom(e.clientX,e.clientY,scale*Math.exp(-clamp(e.deltaY*(e.deltaMode===1?20:1),-300,300)*.0021))},{passive:false});
 document.addEventListener('keydown',e=>{
- if(copyHelp.open||!guard.hidden)return;
+ if(copyHelp.open||el('synopsisDialog')?.open||!guard.hidden)return;
  if(e.key==='Escape'){if(mode)el('shut').click();else if(!land.classList.contains('quiet'))dismissGuide();else home();return}
  if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
  if(e.key==='+'||e.key==='=')el('zoomIn').click();
