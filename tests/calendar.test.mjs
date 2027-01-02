@@ -21,8 +21,8 @@ if (process.argv.includes("--write-slots")) writeFileSync(path, JSON.stringify(e
 
 test("each chapter starts and ends on a class day within the year", () => {
   assert.equal(day, 86400000);
-  assert.equal(Object.keys(books).length, 12);
-  assert.equal(rows.length, 256);
+  assert.equal(Object.keys(books).length, 11);
+  assert.equal(rows.length, 169);
   for (const {title, chapter, start, end} of rows) {
     const name = title + " / " + chapter;
     assert.ok(first <= start && start <= end && end <= last, name);
@@ -30,6 +30,25 @@ test("each chapter starts and ends on a class day within the year", () => {
       assert.notEqual(date(n).getUTCDay(), 0, name);
       assert.ok(!breaks.some(([,a,b]) => num(a) <= n && n <= num(b)), name);
     }
+  }
+});
+
+test("Chemistry follows the textbook pages and uses teaching days only", () => {
+  const classes = [];
+  for (let n = first; n <= last; n++) {
+    if (date(n).getUTCDay() && !breaks.some(([,a,b]) => num(a) <= n && n <= num(b))) classes.push(n);
+  }
+  let nextPage = 1;
+  for (const [name, from, to, start, end] of books.Chemistry) {
+    assert.equal(from, nextPage, name);
+    assert.equal(start, iso(classes[Math.round((from - 1) * classes.length / 177)]), name);
+    assert.equal(end, iso(classes[Math.round(to * classes.length / 177) - 1]), name);
+    nextPage = to + 1;
+  }
+  assert.equal(nextPage, 178, "The glossary is separate from the chapters");
+  assert.equal(workbookSlot("Chemistry", 8, 1).reason, "End of school year");
+  for (const title of ["General Knowledge", "Hindi Grammar"]) {
+    assert.throws(() => workbookSlot(title, 0, 1), RangeError);
   }
 });
 
@@ -56,7 +75,7 @@ test("vacations allow consecutive workbook days, including across New Year", () 
   assert.deepEqual(expected["History|12|2"].slice(0, 2), ["2027-12-20","2028-01-02"]);
 });
 
-test("all 512 chapter-duration pairs use the earliest uninterrupted calendar window or explicitly reach year-end", () => {
+test("all chapter-duration pairs use the earliest uninterrupted calendar window or explicitly reach year-end", () => {
   // Find eligible dates independently by walking individual calendar days.
   const blocked = new Set();
   for (const [, start, end, allowed] of breaks) {

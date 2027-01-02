@@ -136,6 +136,30 @@ a.equal(c.projects[0].files.length,1);a.match(c.ui(),/Step 1/);
 c.fill('response','Updated');await c.submit('send',{id:'history-team',index:'1'});
 a.equal(c.projects[0].files[1].text,'Updated');
 });
+test('the subject picker keeps English Grammar and lists all nine Chemistry chapters in textbook order',async()=>{
+ const w=await setup('mentor',[]);
+ a.match(w.tile('English Grammar'),/English Grammar/);
+ a.match(w.tile('Chemistry'),/Chemistry.*9 chapters/);
+ a.doesNotMatch(w.ui(),/General Knowledge|Hindi Grammar/);
+ await w.click({subject:String(indexOf('Chemistry'))});
+ const rows=()=>[...w.ui().matchAll(/<strong>(\d+\. [^<]+)<\/strong><small>Class dates · .*? · pp\. ([\d–]+)<\/small>/g)].map(m=>m.slice(1));
+ a.deepEqual(rows(),[
+  ['1. Matter','1–14'],
+  ['2. Physical and Chemical Changes','15–23'],
+  ['3. Elements, Compounds and Mixtures','24–45'],
+  ['4. Atomic Structure','46–65'],
+  ['5. Language of Chemistry','66–82'],
+  ['6. Chemical Reactions','83–106'],
+  ['7. Hydrogen','107–121'],
+  ['8. Water','122–144']
+ ]);
+ await w.click({page:'1'});
+ a.deepEqual(rows(),[['9. Carbon and Its Compounds','145–177']]);
+ await w.click({page:'0'});
+ await w.click({index:'0',weeks:'1'});
+ a.match(w.ui(),/Chemistry · Chapter 1/);
+ a.match(w.ui(),/Matter<\/strong> · pp\. 1–14/);
+});
 test('chapter list and legend match the shared calendar and all server slots',async()=>{
 const empty=await setup('viewer',[]);
 let inspected=0,valid=0;
@@ -172,8 +196,8 @@ for(const [title,chapters] of Object.entries(books)){
  }
  await empty.click({back:'0'});
 }
-a.equal(inspected,512);a.equal(valid,Object.keys(slots).length);
-a.equal(colours.size,12);
+a.equal(inspected,338);a.equal(valid,Object.keys(slots).length);
+a.equal(colours.size,11);
 const alert=await setup();
 await alert.click({new:''});await alert.click({subject:'0'});await alert.click({index:'2',weeks:'2'});
 a.match(alert.get('key').innerHTML,/Your choice · Biology · Ch. 3 · 12–25 Jul/);
@@ -567,6 +591,8 @@ test('the same teaching guidance appears once in preview, copy and manual copy w
 test('a short idea gets the relevant discipline in both prompts without importing an example workbook',async()=>{
  for(const [base,rule] of [
   [physics,/without assuming the rule under test/],
+  [{...physics,title:'Chemistry'},/particle model/],
+  [{...physics,title:'English Grammar'},/linguistics investigation/],
   [{...history,i:13},/limits of its power/],
   [{...physics,title:'Hindi Literature'},/competing readings/],
   [{...physics,title:'Mathematics'},/boundary case/]

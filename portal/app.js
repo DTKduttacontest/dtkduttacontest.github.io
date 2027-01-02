@@ -790,7 +790,7 @@ async function openWorkbookStudio(task = null) {
   document.querySelector("#sign-out").addEventListener("click", signOut);
   try {
     const [{ mountStudio }, { studioClient }] = await Promise.all([
-      import("./workbook-studio.js?v=prepare-1"),
+      import("./workbook-studio.js?v=class8-chem-1"),
       import("./workbook-client.js?v=studio-desk-1"),
       loadStudioStyles(),
     ]);

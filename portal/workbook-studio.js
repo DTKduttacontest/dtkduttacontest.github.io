@@ -1,4 +1,4 @@
-import {books, breaks, day, num, date, first, last, workbookSlot} from "./workbook-calendar.js?v=class8-2";
+import {books, breaks, day, num, date, first, last, workbookSlot} from "./workbook-calendar.js?v=class8-chem-1";
 
 // The portal supplies the signed-in profile, authenticated requests and private downloads.
 // All authorisation and transitions are rechecked on the server.
@@ -47,12 +47,11 @@ export async function mountStudio(container, {profile, request, download, search
 const $=key=>root.querySelector("#dtk-"+key);
 const style={
  "Biology":["leaf","#45723d","#9bce87","Bi"],
+ "Chemistry":["flask-conical","#99551f","#efb179","Ch"],
  "Computer Science":["monitor","#226c9b","#89c2ef","CS"],
  "English Grammar":["pen-line","#7051aa","#b39cf5","Aa"],
  "English Literature":["book-open","#b0328e","#f3a1df","En"],
- "General Knowledge":["lightbulb","#966323","#e4c477","GK"],
  "Geography":["globe","#028589","#5dd6da","G"],
- "Hindi Grammar":["languages","#b43854","#ff8ca5","अ"],
  "Hindi Literature":["book-marked","#b75b08","#ffb76b","हि"],
  "History":["landmark","#914e3a","#efa58e","H"],
  "Mathematics":["calculator","#3850c4","#809dfa","M"],
@@ -112,16 +111,16 @@ const focusBySubject={
  "Geography":"Identify places, dates, map layers, legends, scales, units and boundaries. Check which observations are comparable and which causes a map can distinguish. Supply an on-page alternative to a site visit.",
  "Mathematics":"Use the actual quantities, representations and constraints. Test a pattern with a revealing example, a boundary case and an independent check. Clarify units, rounding and what counts as a justified generalisation or proof. Allow valid alternative methods.",
  "Physics":"Specify the system, viewpoint, assumptions and limits. Separate a prediction from a measurement or calculation that can test it without assuming the rule under test. Check shared inputs, units, scales, arrows and approximations. Leave the decisive sketch or calculation to the student.",
+ "Chemistry":"Ask students to compare observations or measurements in a supplied table or diagram. Distinguish what they can observe from what a particle model explains. Ask which evidence would distinguish two possible explanations. Use safe, paper-based investigations.",
  "Computer Science":"Specify inputs, outputs, expected behaviour and an edge case. Identify what the student traces or debugs, allowed tools, acceptable alternative solutions and a paper version.",
  "Biology":"Identify the organism or system, scale and time window. Separate observations from inferred processes. Consider variation, fair comparisons and alternative explanations using safe material and existing records on the page.",
  "Literature":"Ground competing readings in a specific passage. Check the work, edition, voice, language, script, translation and glosses. Anchor interpretations in precise words, pauses, images, shifts or line breaks and allow a surprising reading supported by the text.",
- "Grammar":"Use sentences in context. Compare a minimal pair or a revision that changes meaning. Account for audience, register, language variety and exceptions. Test understanding in a fresh sentence.",
- "General Knowledge":"Make the question checkable. Identify the source, date, definition, comparison or counterexample that could change the answer. Check what needs updating and how to judge source quality.",
+ "English Grammar":"For a linguistics investigation, start with a small set of real English examples in context. Ask students to infer a pattern and look for a counterexample. Compare a minimal pair or a revision that changes meaning. Account for audience, register, language variety and exceptions. Test understanding in a fresh sentence.",
  "Value Education":"Use a believable dilemma, identify whom it affects and compare defensible choices. Test consequences and assumptions with new information. Assess reasoning without grading beliefs or requiring personal disclosures."
 };
 function subjectFocus(x){
  const name=cleanTitle(x);
- const branch=name.includes("Literature")?"Literature":name.includes("Grammar")?"Grammar":name;
+ const branch=name.includes("Literature")?"Literature":name;
  return focusBySubject[branch]||focusBySubject[x.title];
 }
 function proposalData(x){
