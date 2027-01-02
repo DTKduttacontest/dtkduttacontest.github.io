@@ -79,6 +79,86 @@
   "2028-01-19",
   "Diseases and First Aid"
  ],
+ "Chemistry|0|1": [
+  "2027-04-02",
+  "2027-04-08",
+  "Matter"
+ ],
+ "Chemistry|0|2": [
+  "2027-04-02",
+  "2027-04-15",
+  "Matter"
+ ],
+ "Chemistry|1|1": [
+  "2027-04-14",
+  "2027-04-20",
+  "Physical and Chemical Changes"
+ ],
+ "Chemistry|1|2": [
+  "2027-04-14",
+  "2027-04-27",
+  "Physical and Chemical Changes"
+ ],
+ "Chemistry|2|1": [
+  "2027-05-13",
+  "2027-05-19",
+  "Elements, Compounds and Mixtures"
+ ],
+ "Chemistry|2|2": [
+  "2027-05-13",
+  "2027-05-26",
+  "Elements, Compounds and Mixtures"
+ ],
+ "Chemistry|3|1": [
+  "2027-07-20",
+  "2027-07-26",
+  "Atomic Structure"
+ ],
+ "Chemistry|3|2": [
+  "2027-07-20",
+  "2027-08-02",
+  "Atomic Structure"
+ ],
+ "Chemistry|4|1": [
+  "2027-08-11",
+  "2027-08-17",
+  "Language of Chemistry"
+ ],
+ "Chemistry|4|2": [
+  "2027-08-11",
+  "2027-08-24",
+  "Language of Chemistry"
+ ],
+ "Chemistry|5|1": [
+  "2027-09-11",
+  "2027-09-17",
+  "Chemical Reactions"
+ ],
+ "Chemistry|5|2": [
+  "2027-09-11",
+  "2027-09-24",
+  "Chemical Reactions"
+ ],
+ "Chemistry|6|1": [
+  "2027-10-01",
+  "2027-10-07",
+  "Hydrogen"
+ ],
+ "Chemistry|6|2": [
+  "2027-10-25",
+  "2027-11-07",
+  "Hydrogen"
+ ],
+ "Chemistry|7|1": [
+  "2027-12-03",
+  "2027-12-09",
+  "Water"
+ ],
+ "Chemistry|7|2": [
+  "2027-12-03",
+  "2027-12-16",
+  "Water"
+ ],
  "Computer Science|0|1": [
   "2027-04-09",
   "2027-04-15",
@@ -679,656 +759,6 @@
   "2028-01-25",
   "A Musical Instrument"
  ],
- "General Knowledge|0|1": [
-  "2027-03-17",
-  "2027-03-23",
-  "Seven Sisters of India"
- ],
- "General Knowledge|0|2": [
-  "2027-03-17",
-  "2027-03-30",
-  "Seven Sisters of India"
- ],
- "General Knowledge|1|1": [
-  "2027-03-23",
-  "2027-03-29",
-  "The Dynamic Duos"
- ],
- "General Knowledge|1|2": [
-  "2027-03-23",
-  "2027-04-05",
-  "The Dynamic Duos"
- ],
- "General Knowledge|2|1": [
-  "2027-04-02",
-  "2027-04-08",
-  "States of Central India"
- ],
- "General Knowledge|2|2": [
-  "2027-04-02",
-  "2027-04-15",
-  "States of Central India"
- ],
- "General Knowledge|3|1": [
-  "2027-04-08",
-  "2027-04-14",
-  "Indian Missiles"
- ],
- "General Knowledge|3|2": [
-  "2027-04-08",
-  "2027-04-21",
-  "Indian Missiles"
- ],
- "General Knowledge|4|1": [
-  "2027-04-14",
-  "2027-04-20",
-  "Indian Defence Aircrafts"
- ],
- "General Knowledge|4|2": [
-  "2027-04-14",
-  "2027-04-27",
-  "Indian Defence Aircrafts"
- ],
- "General Knowledge|5|1": [
-  "2027-04-19",
-  "2027-04-25",
-  "Major Awards of India"
- ],
- "General Knowledge|5|2": [
-  "2027-04-19",
-  "2027-05-02",
-  "Major Awards of India"
- ],
- "General Knowledge|6|1": [
-  "2027-04-24",
-  "2027-04-30",
-  "India’s Defence"
- ],
- "General Knowledge|6|2": [
-  "2027-04-24",
-  "2027-05-07",
-  "India’s Defence"
- ],
- "General Knowledge|7|1": [
-  "2027-04-27",
-  "2027-05-03",
-  "Former Indian Princely States"
- ],
- "General Knowledge|7|2": [
-  "2027-04-27",
-  "2027-05-10",
-  "Former Indian Princely States"
- ],
- "General Knowledge|8|1": [
-  "2027-04-30",
-  "2027-05-06",
-  "Constitutional Bodies of India"
- ],
- "General Knowledge|8|2": [
-  "2027-04-30",
-  "2027-05-13",
-  "Constitutional Bodies of India"
- ],
- "General Knowledge|9|1": [
-  "2027-05-03",
-  "2027-05-09",
-  "Ranges of India"
- ],
- "General Knowledge|9|2": [
-  "2027-05-03",
-  "2027-05-16",
-  "Ranges of India"
- ],
- "General Knowledge|10|1": [
-  "2027-05-05",
-  "2027-05-11",
-  "Developments in India"
- ],
- "General Knowledge|10|2": [
-  "2027-05-05",
-  "2027-05-18",
-  "Developments in India"
- ],
- "General Knowledge|11|1": [
-  "2027-05-11",
-  "2027-05-17",
-  "Indian Artists and Works of Art"
- ],
- "General Knowledge|11|2": [
-  "2027-05-11",
-  "2027-05-24",
-  "Indian Artists and Works of Art"
- ],
- "General Knowledge|12|1": [
-  "2027-05-14",
-  "2027-05-20",
-  "India and its Religions"
- ],
- "General Knowledge|12|2": [
-  "2027-05-14",
-  "2027-05-27",
-  "India and its Religions"
- ],
- "General Knowledge|13|1": [
-  "2027-06-17",
-  "2027-06-23",
-  "Great Photographers"
- ],
- "General Knowledge|13|2": [
-  "2027-06-17",
-  "2027-06-30",
-  "Great Photographers"
- ],
- "General Knowledge|14|1": [
-  "2027-06-19",
-  "2027-06-25",
-  "Heads of the Important International Offices"
- ],
- "General Knowledge|14|2": [
-  "2027-07-12",
-  "2027-07-25",
-  "Heads of the Important International Offices"
- ],
- "General Knowledge|15|1": [
-  "2027-07-12",
-  "2027-07-18",
-  "Names of the World Parliaments"
- ],
- "General Knowledge|15|2": [
-  "2027-07-12",
-  "2027-07-25",
-  "Names of the World Parliaments"
- ],
- "General Knowledge|16|1": [
-  "2027-07-12",
-  "2027-07-18",
-  "Important Official Books"
- ],
- "General Knowledge|16|2": [
-  "2027-07-12",
-  "2027-07-25",
-  "Important Official Books"
- ],
- "General Knowledge|17|1": [
-  "2027-07-12",
-  "2027-07-18",
-  "Violent Volcanoes of the World"
- ],
- "General Knowledge|17|2": [
-  "2027-07-12",
-  "2027-07-25",
-  "Violent Volcanoes of the World"
- ],
- "General Knowledge|18|1": [
-  "2027-07-16",
-  "2027-07-22",
-  "Architectural Masterpieces of the World"
- ],
- "General Knowledge|18|2": [
-  "2027-07-16",
-  "2027-07-29",
-  "Architectural Masterpieces of the World"
- ],
- "General Knowledge|19|1": [
-  "2027-07-22",
-  "2027-07-28",
-  "Popular Dances of the World"
- ],
- "General Knowledge|19|2": [
-  "2027-07-22",
-  "2027-08-04",
-  "Popular Dances of the World"
- ],
- "General Knowledge|20|1": [
-  "2027-07-28",
-  "2027-08-03",
-  "Natural Wonders of the World"
- ],
- "General Knowledge|20|2": [
-  "2027-07-28",
-  "2027-08-10",
-  "Natural Wonders of the World"
- ],
- "General Knowledge|21|1": [
-  "2027-08-02",
-  "2027-08-08",
-  "Waterbodies of the World"
- ],
- "General Knowledge|21|2": [
-  "2027-08-02",
-  "2027-08-15",
-  "Waterbodies of the World"
- ],
- "General Knowledge|22|1": [
-  "2027-08-05",
-  "2027-08-11",
-  "International Airport Codes"
- ],
- "General Knowledge|22|2": [
-  "2027-08-05",
-  "2027-08-18",
-  "International Airport Codes"
- ],
- "General Knowledge|23|1": [
-  "2027-08-07",
-  "2027-08-13",
-  "Space Agencies of the World"
- ],
- "General Knowledge|23|2": [
-  "2027-08-07",
-  "2027-08-20",
-  "Space Agencies of the World"
- ],
- "General Knowledge|24|1": [
-  "2027-08-10",
-  "2027-08-16",
-  "Famous Eponyms"
- ],
- "General Knowledge|24|2": [
-  "2027-08-10",
-  "2027-08-23",
-  "Famous Eponyms"
- ],
- "General Knowledge|25|1": [
-  "2027-08-13",
-  "2027-08-19",
-  "Famous Quotes by Great Leaders"
- ],
- "General Knowledge|25|2": [
-  "2027-08-13",
-  "2027-08-26",
-  "Famous Quotes by Great Leaders"
- ],
- "General Knowledge|26|1": [
-  "2027-08-16",
-  "2027-08-22",
-  "Famous Universities of the World"
- ],
- "General Knowledge|26|2": [
-  "2027-08-16",
-  "2027-08-29",
-  "Famous Universities of the World"
- ],
- "General Knowledge|27|1": [
-  "2027-08-21",
-  "2027-08-27",
-  "Grand Slam Tournaments"
- ],
- "General Knowledge|27|2": [
-  "2027-08-21",
-  "2027-09-03",
-  "Grand Slam Tournaments"
- ],
- "General Knowledge|28|1": [
-  "2027-08-24",
-  "2027-08-30",
-  "Women Sports Personalities"
- ],
- "General Knowledge|28|2": [
-  "2027-08-24",
-  "2027-09-06",
-  "Women Sports Personalities"
- ],
- "General Knowledge|29|1": [
-  "2027-08-26",
-  "2027-09-01",
-  "Unmatched Sporting Achievements"
- ],
- "General Knowledge|29|2": [
-  "2027-08-26",
-  "2027-09-08",
-  "Unmatched Sporting Achievements"
- ],
- "General Knowledge|30|1": [
-  "2027-08-30",
-  "2027-09-05",
-  "Formula 1"
- ],
- "General Knowledge|30|2": [
-  "2027-08-30",
-  "2027-09-12",
-  "Formula 1"
- ],
- "General Knowledge|31|1": [
-  "2027-09-01",
-  "2027-09-07",
-  "International Sports Organisations"
- ],
- "General Knowledge|31|2": [
-  "2027-09-01",
-  "2027-09-14",
-  "International Sports Organisations"
- ],
- "General Knowledge|32|1": [
-  "2027-09-07",
-  "2027-09-13",
-  "Tokyo Olympics 2020"
- ],
- "General Knowledge|32|2": [
-  "2027-09-07",
-  "2027-09-20",
-  "Tokyo Olympics 2020"
- ],
- "General Knowledge|33|1": [
-  "2027-09-09",
-  "2027-09-15",
-  "Tit-Bits of Sports"
- ],
- "General Knowledge|33|2": [
-  "2027-09-09",
-  "2027-09-22",
-  "Tit-Bits of Sports"
- ],
- "General Knowledge|34|1": [
-  "2027-09-11",
-  "2027-09-17",
-  "Memoirs of Famous Personalities"
- ],
- "General Knowledge|34|2": [
-  "2027-09-11",
-  "2027-09-24",
-  "Memoirs of Famous Personalities"
- ],
- "General Knowledge|35|1": [
-  "2027-09-15",
-  "2027-09-21",
-  "World Literature"
- ],
- "General Knowledge|35|2": [
-  "2027-09-15",
-  "2027-09-28",
-  "World Literature"
- ],
- "General Knowledge|36|1": [
-  "2027-09-17",
-  "2027-09-23",
-  "Children’s Literature"
- ],
- "General Knowledge|36|2": [
-  "2027-09-17",
-  "2027-09-30",
-  "Children’s Literature"
- ],
- "General Knowledge|37|1": [
-  "2027-09-20",
-  "2027-09-26",
-  "Indian Novelists"
- ],
- "General Knowledge|37|2": [
-  "2027-09-20",
-  "2027-10-03",
-  "Indian Novelists"
- ],
- "General Knowledge|38|1": [
-  "2027-09-23",
-  "2027-09-29",
-  "Famous Fictional Detectives"
- ],
- "General Knowledge|38|2": [
-  "2027-09-23",
-  "2027-10-06",
-  "Famous Fictional Detectives"
- ],
- "General Knowledge|39|1": [
-  "2027-09-25",
-  "2027-10-01",
-  "New Generation Words"
- ],
- "General Knowledge|39|2": [
-  "2027-09-25",
-  "2027-10-08",
-  "New Generation Words"
- ],
- "General Knowledge|40|1": [
-  "2027-09-28",
-  "2027-10-04",
-  "Common Foreign Words and Phrases"
- ],
- "General Knowledge|40|2": [
-  "2027-09-28",
-  "2027-10-11",
-  "Common Foreign Words and Phrases"
- ],
- "General Knowledge|41|1": [
-  "2027-10-01",
-  "2027-10-07",
-  "New Age Abbreviations"
- ],
- "General Knowledge|41|2": [
-  "2027-10-25",
-  "2027-11-07",
-  "New Age Abbreviations"
- ],
- "General Knowledge|42|1": [
-  "2027-10-26",
-  "2027-11-01",
-  "Global Indians"
- ],
- "General Knowledge|42|2": [
-  "2027-10-26",
-  "2027-11-08",
-  "Global Indians"
- ],
- "General Knowledge|43|1": [
-  "2027-10-28",
-  "2027-11-03",
-  "Indian Environmentalists"
- ],
- "General Knowledge|43|2": [
-  "2027-10-28",
-  "2027-11-10",
-  "Indian Environmentalists"
- ],
- "General Knowledge|44|1": [
-  "2027-11-11",
-  "2027-11-17",
-  "Peaceful Energy"
- ],
- "General Knowledge|44|2": [
-  "2027-11-11",
-  "2027-11-24",
-  "Peaceful Energy"
- ],
- "General Knowledge|45|1": [
-  "2027-11-13",
-  "2027-11-19",
-  "Environment Conservation Organisations"
- ],
- "General Knowledge|45|2": [
-  "2027-11-13",
-  "2027-11-26",
-  "Environment Conservation Organisations"
- ],
- "General Knowledge|46|1": [
-  "2027-11-16",
-  "2027-11-22",
-  "Electricity"
- ],
- "General Knowledge|46|2": [
-  "2027-11-16",
-  "2027-11-29",
-  "Electricity"
- ],
- "General Knowledge|47|1": [
-  "2027-11-19",
-  "2027-11-25",
-  "Defensive Animals"
- ],
- "General Knowledge|47|2": [
-  "2027-11-19",
-  "2027-12-02",
-  "Defensive Animals"
- ],
- "General Knowledge|48|1": [
-  "2027-11-22",
-  "2027-11-28",
-  "India’s Fauna"
- ],
- "General Knowledge|48|2": [
-  "2027-11-22",
-  "2027-12-05",
-  "India’s Fauna"
- ],
- "General Knowledge|49|1": [
-  "2027-11-25",
-  "2027-12-01",
-  "Deadly Flora"
- ],
- "General Knowledge|49|2": [
-  "2027-11-25",
-  "2027-12-08",
-  "Deadly Flora"
- ],
- "General Knowledge|50|1": [
-  "2027-11-27",
-  "2027-12-03",
-  "The World of Science"
- ],
- "General Knowledge|50|2": [
-  "2027-11-27",
-  "2027-12-10",
-  "The World of Science"
- ],
- "General Knowledge|51|1": [
-  "2027-11-30",
-  "2027-12-06",
-  "Food and Nutrition"
- ],
- "General Knowledge|51|2": [
-  "2027-11-30",
-  "2027-12-13",
-  "Food and Nutrition"
- ],
- "General Knowledge|52|1": [
-  "2027-12-03",
-  "2027-12-09",
-  "Medicinal Leaves"
- ],
- "General Knowledge|52|2": [
-  "2027-12-03",
-  "2027-12-16",
-  "Medicinal Leaves"
- ],
- "General Knowledge|53|1": [
-  "2027-12-06",
-  "2027-12-12",
-  "Effects of Diseases on our Body"
- ],
- "General Knowledge|53|2": [
-  "2027-12-06",
-  "2027-12-19",
-  "Effects of Diseases on our Body"
- ],
- "General Knowledge|54|1": [
-  "2027-12-08",
-  "2027-12-14",
-  "Branches of Medical Science"
- ],
- "General Knowledge|54|2": [
-  "2027-12-08",
-  "2027-12-21",
-  "Branches of Medical Science"
- ],
- "General Knowledge|55|1": [
-  "2027-12-11",
-  "2027-12-17",
-  "Fascinating Planet Facts"
- ],
- "General Knowledge|55|2": [
-  "2027-12-11",
-  "2027-12-24",
-  "Fascinating Planet Facts"
- ],
- "General Knowledge|56|1": [
-  "2027-12-14",
-  "2027-12-20",
-  "Science and Technology"
- ],
- "General Knowledge|56|2": [
-  "2027-12-14",
-  "2027-12-27",
-  "Science and Technology"
- ],
- "General Knowledge|57|1": [
-  "2027-12-16",
-  "2027-12-22",
-  "Nomenclature"
- ],
- "General Knowledge|57|2": [
-  "2027-12-16",
-  "2027-12-29",
-  "Nomenclature"
- ],
- "General Knowledge|58|1": [
-  "2027-12-20",
-  "2027-12-26",
-  "Analogy"
- ],
- "General Knowledge|58|2": [
-  "2027-12-20",
-  "2028-01-02",
-  "Analogy"
- ],
- "General Knowledge|59|1": [
-  "2028-01-07",
-  "2028-01-13",
-  "Blood Relations"
- ],
- "General Knowledge|59|2": [
-  "2028-01-07",
-  "2028-01-20",
-  "Blood Relations"
- ],
- "General Knowledge|60|1": [
-  "2028-01-10",
-  "2028-01-16",
-  "Classification"
- ],
- "General Knowledge|60|2": [
-  "2028-01-10",
-  "2028-01-23",
-  "Classification"
- ],
- "General Knowledge|61|1": [
-  "2028-01-13",
-  "2028-01-19",
-  "Coding-Decoding"
- ],
- "General Knowledge|61|2": [
-  "2028-01-13",
-  "2028-01-26",
-  "Coding-Decoding"
- ],
- "General Knowledge|62|1": [
-  "2028-01-15",
-  "2028-01-21",
-  "Interesting Hobbies"
- ],
- "General Knowledge|62|2": [
-  "2028-01-15",
-  "2028-01-28",
-  "Interesting Hobbies"
- ],
- "General Knowledge|63|1": [
-  "2028-01-18",
-  "2028-01-24",
-  "Life Skills"
- ],
- "General Knowledge|63|2": [
-  "2028-01-18",
-  "2028-01-31",
-  "Life Skills"
- ],
- "General Knowledge|64|1": [
-  "2028-01-21",
-  "2028-01-27",
-  "Value Education"
- ],
- "General Knowledge|65|1": [
-  "2028-01-24",
-  "2028-01-30",
-  "Locate Directions"
- ],
  "Geography|0|1": [
   "2027-04-03",
   "2027-04-09",
@@ -1418,251 +848,6 @@
   "2028-01-12",
   "2028-01-25",
   "India: Natural Vegetation, Wildlife and Conservation"
- ],
- "Hindi Grammar|0|1": [
-  "2027-03-23",
-  "2027-03-29",
-  "भाषा-विचार (Philology)"
- ],
- "Hindi Grammar|0|2": [
-  "2027-03-23",
-  "2027-04-05",
-  "भाषा-विचार (Philology)"
- ],
- "Hindi Grammar|1|1": [
-  "2027-04-01",
-  "2027-04-07",
-  "वर्ण-विचार (Phonology)"
- ],
- "Hindi Grammar|1|2": [
-  "2027-04-01",
-  "2027-04-14",
-  "वर्ण-विचार (Phonology)"
- ],
- "Hindi Grammar|2|1": [
-  "2027-04-09",
-  "2027-04-15",
-  "संधि (Joining)"
- ],
- "Hindi Grammar|2|2": [
-  "2027-04-09",
-  "2027-04-22",
-  "संधि (Joining)"
- ],
- "Hindi Grammar|3|1": [
-  "2027-04-17",
-  "2027-04-23",
-  "शब्द-विचार (Morphology)"
- ],
- "Hindi Grammar|3|2": [
-  "2027-04-17",
-  "2027-04-30",
-  "शब्द-विचार (Morphology)"
- ],
- "Hindi Grammar|4|1": [
-  "2027-04-29",
-  "2027-05-05",
-  "शब्द-भंडार (Vocabulary)"
- ],
- "Hindi Grammar|4|2": [
-  "2027-04-29",
-  "2027-05-12",
-  "शब्द-भंडार (Vocabulary)"
- ],
- "Hindi Grammar|5|1": [
-  "2027-06-21",
-  "2027-06-27",
-  "उपसर्ग, प्रत्यय एवम् समास (Prefix, Suffix & Compound)"
- ],
- "Hindi Grammar|5|2": [
-  "2027-07-12",
-  "2027-07-25",
-  "उपसर्ग, प्रत्यय एवम् समास (Prefix, Suffix & Compound)"
- ],
- "Hindi Grammar|6|1": [
-  "2027-07-12",
-  "2027-07-18",
-  "संज्ञा (Noun)"
- ],
- "Hindi Grammar|6|2": [
-  "2027-07-12",
-  "2027-07-25",
-  "संज्ञा (Noun)"
- ],
- "Hindi Grammar|7|1": [
-  "2027-07-29",
-  "2027-08-04",
-  "लिंग, वचन और कारक (Gender, Number & Case)"
- ],
- "Hindi Grammar|7|2": [
-  "2027-07-29",
-  "2027-08-11",
-  "लिंग, वचन और कारक (Gender, Number & Case)"
- ],
- "Hindi Grammar|8|1": [
-  "2027-08-04",
-  "2027-08-10",
-  "सर्वनाम (Pronoun)"
- ],
- "Hindi Grammar|8|2": [
-  "2027-08-04",
-  "2027-08-17",
-  "सर्वनाम (Pronoun)"
- ],
- "Hindi Grammar|9|1": [
-  "2027-08-16",
-  "2027-08-22",
-  "विशेषण (Adjective)"
- ],
- "Hindi Grammar|9|2": [
-  "2027-08-16",
-  "2027-08-29",
-  "विशेषण (Adjective)"
- ],
- "Hindi Grammar|10|1": [
-  "2027-08-26",
-  "2027-09-01",
-  "क्रिया (Verb)"
- ],
- "Hindi Grammar|10|2": [
-  "2027-08-26",
-  "2027-09-08",
-  "क्रिया (Verb)"
- ],
- "Hindi Grammar|11|1": [
-  "2027-09-01",
-  "2027-09-07",
-  "काल (Tense)"
- ],
- "Hindi Grammar|11|2": [
-  "2027-09-01",
-  "2027-09-14",
-  "काल (Tense)"
- ],
- "Hindi Grammar|12|1": [
-  "2027-09-08",
-  "2027-09-14",
-  "वाच्य (Voice)"
- ],
- "Hindi Grammar|12|2": [
-  "2027-09-08",
-  "2027-09-21",
-  "वाच्य (Voice)"
- ],
- "Hindi Grammar|13|1": [
-  "2027-09-18",
-  "2027-09-24",
-  "अविकारी शब्द (In-Declinable Words)"
- ],
- "Hindi Grammar|13|2": [
-  "2027-09-18",
-  "2027-10-01",
-  "अविकारी शब्द (In-Declinable Words)"
- ],
- "Hindi Grammar|14|1": [
-  "2027-09-24",
-  "2027-09-30",
-  "पद-परिचय (Parsing)"
- ],
- "Hindi Grammar|14|2": [
-  "2027-09-24",
-  "2027-10-07",
-  "पद-परिचय (Parsing)"
- ],
- "Hindi Grammar|15|1": [
-  "2027-09-30",
-  "2027-10-06",
-  "वाक्य-विचार (Sentence)"
- ],
- "Hindi Grammar|15|2": [
-  "2027-10-25",
-  "2027-11-07",
-  "वाक्य-विचार (Sentence)"
- ],
- "Hindi Grammar|16|1": [
-  "2027-10-26",
-  "2027-11-01",
-  "विराम-चिह्न (Punctuation)"
- ],
- "Hindi Grammar|16|2": [
-  "2027-10-26",
-  "2027-11-08",
-  "विराम-चिह्न (Punctuation)"
- ],
- "Hindi Grammar|17|1": [
-  "2027-11-19",
-  "2027-11-25",
-  "मुहावरे और लोकोक्तियाँ (Idioms and Proverbs)"
- ],
- "Hindi Grammar|17|2": [
-  "2027-11-19",
-  "2027-12-02",
-  "मुहावरे और लोकोक्तियाँ (Idioms and Proverbs)"
- ],
- "Hindi Grammar|18|1": [
-  "2027-11-25",
-  "2027-12-01",
-  "शुद्ध और अशुद्ध वाक्य (Common Errors in Sentences)"
- ],
- "Hindi Grammar|18|2": [
-  "2027-11-25",
-  "2027-12-08",
-  "शुद्ध और अशुद्ध वाक्य (Common Errors in Sentences)"
- ],
- "Hindi Grammar|19|1": [
-  "2027-12-06",
-  "2027-12-12",
-  "अपठित बोध (Unseen Comprehension)"
- ],
- "Hindi Grammar|19|2": [
-  "2027-12-06",
-  "2027-12-19",
-  "अपठित बोध (Unseen Comprehension)"
- ],
- "Hindi Grammar|20|1": [
-  "2027-12-11",
-  "2027-12-17",
-  "संवाद-लेखन (Dialogue Writing)"
- ],
- "Hindi Grammar|20|2": [
-  "2027-12-11",
-  "2027-12-24",
-  "संवाद-लेखन (Dialogue Writing)"
- ],
- "Hindi Grammar|21|1": [
-  "2027-12-17",
-  "2027-12-23",
-  "विज्ञापन-लेखन (Advertisement Writing)"
- ],
- "Hindi Grammar|21|2": [
-  "2027-12-17",
-  "2027-12-30",
-  "विज्ञापन-लेखन (Advertisement Writing)"
- ],
- "Hindi Grammar|22|1": [
-  "2028-01-06",
-  "2028-01-12",
-  "सार-लेखन (Summary Writing)"
- ],
- "Hindi Grammar|22|2": [
-  "2028-01-06",
-  "2028-01-19",
-  "सार-लेखन (Summary Writing)"
- ],
- "Hindi Grammar|23|1": [
-  "2028-01-17",
-  "2028-01-23",
-  "पत्र-लेखन (Letter Writing)"
- ],
- "Hindi Grammar|23|2": [
-  "2028-01-17",
-  "2028-01-30",
-  "पत्र-लेखन (Letter Writing)"
- ],
- "Hindi Grammar|24|1": [
-  "2028-01-24",
-  "2028-01-30",
-  "अलंकार (Figure of Speech)"
  ],
  "Hindi Literature|0|1": [
   "2027-03-25",

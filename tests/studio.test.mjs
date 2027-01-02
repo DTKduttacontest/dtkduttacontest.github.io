@@ -236,6 +236,17 @@ test('server selects the authenticated owner and curriculum dates, and rejects o
   assert.equal(tables.studio_projects.length,1);
 });
 
+test('the studio accepts Chemistry proposals and refuses retired subjects',async()=>{
+  const {request,tables}=setup();
+  for(const title of ['General Knowledge','Hindi Grammar']){
+    await request('mentor','propose',{...proposal,title},400);
+  }
+  await request('mentor','propose',{...proposal,title:'Chemistry',topic:'Matter',idea:'Compare mass and volume.'});
+  assert.equal(tables.studio_projects.length,1);
+  const {starts,ends,chapter}=tables.studio_projects[0];
+  assert.deepEqual([starts,ends,chapter],['2027-04-02','2027-04-15','Matter']);
+});
+
 test('a peer can discover the chapter without private proposal, document or message access',async()=>{
   const {request,start,users,signatures,tables}=setup(),id=await start();
   await request('admin','submit',{id,n:0,text:'Secret questionnaire'});
